@@ -809,3 +809,10 @@ Bulk commit returns HTTP `200` for the request and reports a missing object as a
 
 The multipart demo reports a failed commit before all parts are uploaded and a completed status after the remaining part is sent. The CDN demo compares the configured object names and returned response bodies.
 
+
+
+### Local object storage
+
+The development Compose override runs MinIO and creates the bucket automatically. Start the development stack as usual with `docker compose up --build`. MinIO stores its data in the `minio_data` volume. The S3 API is available at `http://localhost:9000` and the console at `http://localhost:9001` (default credentials: `minio-secret` / `minio-secret`). Set `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, and `STORAGE_BUCKET` in the Compose environment to customize them.
+
+The containerized API uses `http://minio:9000` for S3 operations and signs upload URLs for `http://localhost:9000`; use those URLs from the host. For an API running on the host, use the `STORAGE_ENDPOINT`, `STORAGE_PUBLIC_ENDPOINT`, and storage credentials shown in `.env.example`. When using Infisical for a host-run API, configure those values in its dev environment. Production continues to use its configured S3 endpoint and credentials.

@@ -40,6 +40,7 @@ export const DEMO_MD5 = 'AAAAAAAAAAAAAAAAAAAAAA==';
 @Injectable()
 export class StorageService {
   private readonly s3Client: S3Client;
+  private readonly presigningClient: S3Client;
   private readonly bucket: string;
 
   constructor(private readonly config: ConfigService<Env, true>) {
@@ -48,15 +49,26 @@ export class StorageService {
     const secretKey = config.get('STORAGE_SECRET_KEY');
     const region = config.get('AWS_REGION');
     const endpoint = config.get('STORAGE_ENDPOINT');
+    const publicEndpoint = config.get('STORAGE_PUBLIC_ENDPOINT');
 
     this.bucket = bucket;
-    this.s3Client = new S3Client({
+    const clientOptions = {
       region,
-      requestChecksumCalculation: 'WHEN_REQUIRED',
-      bucketEndpoint: endpoint || undefined,
-      forcePathStyle: Boolean(endpoint),
+      requestChecksumCalculation: 'WHEN_REQUIRED' as const,
       credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
+    };
+    this.s3Client = new S3Client({
+      ...clientOptions,
+      endpoint: endpoint || undefined,
+      forcePathStyle: Boolean(endpoint),
     });
+    this.presigningClient = publicEndpoint
+      ? new S3Client({
+          ...clientOptions,
+          endpoint: publicEndpoint,
+          forcePathStyle: true,
+        })
+      : this.s3Client;
   }
 
   generateUploadUrlKey(userId: string, extension: string) {
@@ -72,7 +84,7 @@ export class StorageService {
       ContentMD5: md5,
     });
 
-    return getSignedUrl(this.s3Client, command, {
+    return getSignedUrl(this.presigningClient, command, {
       expiresIn: md5 === DEMO_MD5 ? 1 : UPLOAD_URL_EXPIRATION,
     });
   }
@@ -120,7 +132,7 @@ export class StorageService {
 
         return {
           partNumber,
-          uploadUrl: await getSignedUrl(this.s3Client, command, {
+          uploadUrl: await getSignedUrl(this.presigningClient, command, {
             expiresIn: 300,
           }),
         };

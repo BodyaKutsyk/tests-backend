@@ -29,6 +29,7 @@ export const envSchema = z.object({
   OLLAMA_HOST: z.string(),
   AWS_REGION: z.string(),
   STORAGE_ENDPOINT: z.string().optional(),
+  STORAGE_PUBLIC_ENDPOINT: z.string().optional(),
   STORAGE_ACCESS_KEY: z.string(),
   STORAGE_SECRET_KEY: z.string(),
   STORAGE_BUCKET: z.string(),

@@ -18,7 +18,13 @@ services:
     environment:
       INFISICAL_ENV: dev
       POSTGRES_HOST: db
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY}
+      MINIO_BUCKET: ${STORAGE_BUCKET}
+    command: ["sh", "-c", "exec infisical run --projectId=\"$$INFISICAL_PROJECT_ID\" --env=dev -- sh -c 'export STORAGE_ENDPOINT=http://minio:9000 STORAGE_PUBLIC_ENDPOINT=http://localhost:9000 STORAGE_ACCESS_KEY=\"$$MINIO_ROOT_USER\" STORAGE_SECRET_KEY=\"$$MINIO_ROOT_PASSWORD\" STORAGE_BUCKET=\"$$MINIO_BUCKET\" AWS_REGION=us-east-1; exec pnpm start:dev'"]
     depends_on:
+      minio-init:
+        condition: service_completed_successfully
       db_seed:
         condition: service_completed_successfully
         required: false
@@ -49,3 +55,47 @@ services:
       INFISICAL_ENV: dev
       POSTGRES_HOST: db
 
+  cdn:
+    environment:
+      S3_BUCKET_NAME: ${STORAGE_BUCKET}
+      S3_REGION: us-east-1
+      S3_SERVER: minio
+      S3_SERVER_PROTO: http
+      S3_SERVER_PORT: "9000"
+      S3_STYLE: path
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+
+  minio:
+    image: ghcr.io/coollabsio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+
+  minio-init:
+    image: ghcr.io/coollabsio/mx:0.1.0
+    depends_on:
+      minio:
+        condition: service_started
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY}
+      MINIO_BUCKET: ${STORAGE_BUCKET}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+    restart: "no"
+
+volumes:
+  minio_data:
