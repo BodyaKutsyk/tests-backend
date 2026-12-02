@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InboxService } from '../inbox/inbox.service.js';
 import { RabbitMqService } from '../rabbit-mq/rabbit-mq.service.js';
 import { Channel } from 'amqplib';
@@ -14,6 +14,7 @@ import { DocumentParserService } from './parsing/document-parser.service.js';
 @Injectable()
 export class DocumentsConsumer implements OnApplicationBootstrap {
   private channel: Channel;
+  private readonly logger = new Logger(this.constructor.name);
 
   constructor(
     private readonly inboxService: InboxService,
@@ -50,7 +51,7 @@ export class DocumentsConsumer implements OnApplicationBootstrap {
         try {
           await manager.transaction(async (manager) => {
             const insertResult = await this.inboxService.save(
-              { messageId: event.id, consumer: this.constructor.name },
+              { messageId: event.eventId, consumer: this.constructor.name },
               manager,
             );
 
@@ -61,7 +62,8 @@ export class DocumentsConsumer implements OnApplicationBootstrap {
             await this.documentParserService.parseAndSave(event.id, manager);
           });
           this.channel.ack(data);
-        } catch {
+        } catch (error) {
+          this.logger.error(`Failed to parse document ${event.id}`, error);
           this.channel.nack(data, false, false);
         }
       },

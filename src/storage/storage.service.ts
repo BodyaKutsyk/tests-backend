@@ -3,6 +3,7 @@ import {
   CompletedPart,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   HeadObjectCommandOutput,
   ListPartsCommand,
@@ -87,6 +88,16 @@ export class StorageService {
     return getSignedUrl(this.presigningClient, command, {
       expiresIn: md5 === DEMO_MD5 ? 1 : UPLOAD_URL_EXPIRATION,
     });
+  }
+
+  async getObject(key: string): Promise<Uint8Array> {
+    const object = await this.s3Client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+
+    if (!object.Body) throw new Error(`Object ${key} has no body`);
+
+    return object.Body.transformToByteArray();
   }
 
   async headObject(key: string) {

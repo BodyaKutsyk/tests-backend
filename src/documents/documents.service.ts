@@ -396,14 +396,20 @@ export class DocumentsService {
         };
       }
 
-      await this.documentRepo.update(
-        {
-          id: document.id,
-          user: { id: userId },
-          status: DocumentStatus.Pending,
-        },
-        { status: DocumentStatus.Completed },
-      );
+      await this.documentRepo.manager.transaction(async (manager) => {
+        const result = await manager.update(
+          Document,
+          {
+            id: document.id,
+            user: { id: userId },
+            status: DocumentStatus.Pending,
+          },
+          { status: DocumentStatus.Completed },
+        );
+        if (result.affected) {
+          await this.documentsPublisher.uploaded(document, manager);
+        }
+      });
 
       return {
         id: document.id,

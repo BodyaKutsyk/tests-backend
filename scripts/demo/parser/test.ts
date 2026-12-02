@@ -2,7 +2,8 @@ import { Helper24 } from '../24/utils.js';
 import { randomUUID } from 'crypto';
 import { QuestionType } from '../../../src/types/temporary.js';
 import { readFile } from 'node:fs/promises';
-import { asyncTimeout } from '../../../src/utils/async-timeout.js';
+import { DocumentStatus } from '../../../src/entities/document.js';
+import createMd5FromFile from '../../../src/utils/create-md5-from-file.js';
 
 async function main() {
   const helper = new Helper24();
@@ -15,42 +16,26 @@ async function main() {
       throw new Error(`Sign-up failed`);
     }
 
-    const { accessToken: r1AccessToken, refreshToken: r1RefreshToken } =
-      signUpResult.data;
-
-    const jwtPayload = helper.decodeJwtPayload(r1AccessToken);
-    const userId = jwtPayload.sub as string;
+    const { accessToken } = signUpResult.data;
 
     const path = new URL('./mock2.docx', import.meta.url);
-    const pdfBuffer = await readFile(path);
 
-    const results = await helper.postFiles(
-      [
-        {
-          buffer: pdfBuffer,
-          filename: 'sample.docx',
-          contentType: 'application/msword',
-        },
-        // {
-        //   buffer: pdfBuffer,
-        //   filename: 'sample.docx',
-        //   contentType: 'application/msword',
-        // },
-        // {
-        //   buffer: pdfBuffer,
-        //   filename: 'sample.docx',
-        //   contentType: 'application/msword',
-        // },
-        // {
-        //   buffer: pdfBuffer,
-        //   filename: 'sample.docx',
-        //   contentType: 'application/msword',
-        // },
-      ],
+    const fileName = 'mock.docx';
+    const contentMd5 = await createMd5FromFile(path);
+    const buffer = await readFile(path);
+
+    const documents = [
       {
-        Authorization: `Bearer ${r1AccessToken}`,
+        name: fileName,
+        contentType:
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        size: buffer.length,
+        clientId: randomUUID(),
+        contentMd5,
       },
-    );
+    ];
+
+    const results = await helper.intentUploads({ documents }, accessToken);
 
     console.log(results);
 
@@ -58,9 +43,29 @@ async function main() {
       throw new Error('failed to upload');
     }
 
-    const ids = results.data.items.map((item) => item.id);
+    const intent = results.data[0];
+    if (!intent || !('uploadUrl' in intent)) {
+      throw new Error('Failed to create upload URL');
+    }
 
-    await asyncTimeout(10000);
+    const upload = await helper.putToS3(intent.uploadUrl, buffer, {
+      'Content-Type': documents[0].contentType,
+      'Content-MD5': contentMd5,
+    });
+    if (upload.status < 200 || upload.status >= 300) {
+      throw new Error(`Upload failed (${upload.status})`);
+    }
+
+    const commit = await helper.bulkCommit([intent.id], accessToken);
+    if (
+      !commit.ok ||
+      !('data' in commit) ||
+      commit.data[0]?.status !== DocumentStatus.Completed
+    ) {
+      throw new Error('Failed to commit document');
+    }
+
+    const ids = [intent.id];
 
     const result = await helper.createTest(
       {
@@ -69,8 +74,9 @@ async function main() {
         questionCount: 10,
       },
       randomUUID(),
-      r1AccessToken,
+      accessToken,
     );
+    console.log(result);
   } catch (e) {
     console.log(e);
   } finally {
