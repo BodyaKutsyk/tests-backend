@@ -30,6 +30,9 @@ export class GenerationJobsConsumer implements OnApplicationBootstrap {
     new Subject<GenerationJobCreatedEvent>();
   private readonly rejectionsSubject = new Subject<GenerationJobCreatedEvent>();
   private readonly logger = new Logger(this.constructor.name);
+  readonly deliveries$ = this.deliveriesSubject.asObservable();
+  readonly acknowledgements$ = this.acknowledgementsSubject.asObservable();
+  readonly rejections$ = this.rejectionsSubject.asObservable();
 
   constructor(
     @Inject(RabbitMqService)

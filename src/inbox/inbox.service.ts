@@ -14,9 +14,13 @@ export class InboxService {
   }
 
   async save(data: InboxProps, manager: EntityManager) {
-    return manager.getRepository(Inbox).upsert(data, {
-      conflictPaths: ['messageId', 'consumer'],
-      skipUpdateIfNoValuesChanged: true,
-    });
+    return manager
+      .getRepository(Inbox)
+      .createQueryBuilder()
+      .insert()
+      .values(data)
+      .orIgnore()
+      .returning('*')
+      .execute();
   }
 }

@@ -277,6 +277,24 @@ Run to apply optimization indexes:
 docker exec -i postgres psql -U ${POSTGRES_ADMIN} ${POSTGRES_DB} < db/indexes.sql
 ```
 
+## Outbox and Idempotency
+
+The generation job and its outbox event are created in the same transaction. The relay selects unpublished events with `SKIP LOCKED`, publishes them to RabbitMQ, and updates `published_at` after confirmation. The consumer inserts the inbox record and transitions the job from `queued` to `parsing` in one transaction; a duplicate message does not repeat the transition.
+
+Results from the demo runs:
+
+| Demo | Observed values |
+| --- | --- |
+| `demo:outbox` | `requests=2`, `orders=1`, `outbox=1`, `published=1`, `deliveries=1`, `effect=1`, `processed=1` |
+| `demo:crash-write` | `write-failed=1`, `orders=0`, `outbox=0`, `published=0`, `deliveries=0`, `effect=0` |
+| `demo:crash-relay` | `published=1`, `deliveries=2`, `applied=1`, `effect=1`, `processed=1` |
+
+In these demos, `orders` counts generation jobs. `processed` counts inbox records, and the effect is measured by the job's state transition. In `crash-relay`, the first `published_at` update is deliberately skipped after publication, causing the relay to publish the event again.
+
+The consumer's current effect is persisting the `parsing` state; a separate workflow performs the remaining generation steps. Automatic workflow recovery after a process restart has not yet been implemented.
+
+The order `publish` → `UPDATE published_at` matters: marking an event as published before a failed publication would prevent the relay from retrying and cause message loss. A failure after publication can cause a duplicate, which the consumer deduplicates through the inbox.
+
 ## Grading
 
 Run these commands from the repository root. Set `SKIP_VAULT=1` so `pnpm infisical` loads the development values from `.env.example` without contacting Infisical. The grading Compose override passes those values to the API containers and starts them directly.
@@ -287,6 +305,9 @@ export POSTGRES_HOST=127.0.0.1
 export RABBITMQ_HOST=127.0.0.1
 export REDIS_CACHE_HOST=127.0.0.1
 export REDIS_QUEUE_HOST=127.0.0.1
+export JWT_PRIVATE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | base64 -w 0)"
+export JWT_PUBLIC_KEY="$(printf '%s' "$JWT_PRIVATE_KEY" | base64 -d | openssl pkey -pubout | base64 -w 0)"
+export REFRESH_TOKEN_PEPPER="$(openssl rand -hex 32)"
 pnpm install --frozen-lockfile
 pnpm infisical bash -c 'mkdir -p secrets; printf "%s" "$POSTGRES_USER_PASSWORD" > secrets/db_password'
 pnpm infisical docker compose -f docker-compose.yaml -f docker-compose.grading.yml up -d --wait db pg_bouncer rabbitmq redis-cache redis-queue
@@ -298,6 +319,9 @@ pnpm demo:cache
 pnpm demo:session
 pnpm demo:ratelimit
 pnpm demo:queue
+pnpm demo:auth
+pnpm demo:rbac
+pnpm demo:reuse
 ```
 
 The cache Redis is published on port 6380 and the queue Redis on port 6379. The API is published on port 5137 by the development example. `--wait` lets Redis and PostgreSQL become healthy before migrations and demos start. The rate limit demo starts two additional API containers on ports 3001 and 3002.
@@ -599,17 +623,34 @@ RabbitMQ provides at-least-once delivery: if an ack is lost, a message may be de
 
 ## Authentication and Authorization
 
-The API uses `@nestjs/authentication` for bearer-token authentication. `AuthenticationGuard` is registered globally in `AppModule`. `JwtAuth`, registered in `AuthenticationRegistry`, verifies the access JWT, checks its `sid` against the Redis session-family record, and loads the current user. Authenticated requests expose that user through `request.user` and `@CurrentUser()`.
+| Variable | Source | Purpose |
+| --- | --- | --- |
+| `JWT_PRIVATE_KEY` | Secret store | ES256 P-256 signing key, PEM or base64-encoded PEM |
+| `JWT_PUBLIC_KEY` | Secret store  | Matching public key used to validate the configured key pair |
+| `REFRESH_TOKEN_PEPPER` | Environment | HMAC key for refresh-token identifiers |
+
+The API requires a matching ES256 key pair and sets a five-minute access-token lifetime. Generate separate keys for development and production and store them in the corresponding secret-store environments. The current implementation uses one key and does not yet support `kid`-based overlap during key rotation; replace keys only with a coordinated rollout that accounts for existing access tokens.
+
+ES256 uses ECDSA with the P-256 curve and SHA-256, providing asymmetric signing with compact keys and signatures. For rotation, publish a new public key with a distinct `kid`, sign new tokens with the new private key, and keep the previous public key available until existing tokens expire. This overlap requires verification to select the public key by `kid`; it is not implemented yet.
+
+| Environment | Public key SHA-256 fingerprint (DER SPKI) |
+| --- | --- |
+| Development | `5d0e3c77b0ed787845ba44d9cc25d38319eed0139b6e0ed79a33f223b6defbf1` |
+| Production  | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+Sign-out revokes the refresh-token family; access-token authentication checks the associated PostgreSQL session family on each request.
+
+The API uses `@nestjs/authentication` for bearer-token authentication. `AuthenticationGuard` is registered globally in `AppModule`. `JwtAuth`, registered in `AuthenticationRegistry`, verifies the access JWT, checks its `sid` against the PostgreSQL session-family record, and loads the current user. Authenticated requests expose that user through `request.user` and `@CurrentUser()`.
 
 ### Sign-up, sign-in, refresh, and sign-out
 
-`POST /auth/sign-up` and `POST /auth/sign-in` return a short-lived access JWT and an opaque refresh token. Refresh tokens are stored in Redis by their SHA-256 ID. Each sign-in starts a token family; refresh rotates the single-use refresh token while keeping the new token in the same family. The family record tracks the user, `sid`, role snapshot, revocation state, idle activity, and absolute expiration.
+`POST /auth/sign-up` and `POST /auth/sign-in` return a short-lived access JWT and an opaque refresh token. PostgreSQL stores an HMAC of the library's token identifier. Each sign-in starts a token family; refresh rotates the single-use token while keeping the new token in the same family. The family record tracks the user, `sid`, revocation time and absolute expiration.
 
-Redis Lua scripts perform the state changes atomically. `markRefreshTokenUsed` is a compare-and-set operation. Reusing a spent refresh token revokes its whole family. Access-token validation checks the family through the `sid` index, so revocation also prevents later requests made with access tokens from that family. `POST /auth/sign-out` revokes the family associated with the supplied refresh token and returns `204 No Content`.
+Refresh rotation runs the library's store calls in one PostgreSQL transaction. A family row lock serializes concurrent refresh and sign-out operations, and reusing a spent refresh token commits family revocation before returning an error. `POST /auth/sign-out` requires both a refresh token and its family's bearer access token. It verifies the access signature and claims, then atomically revokes the family and adds the access token's `jti` to a PostgreSQL denylist until its `exp`. Expired denylist records are removed periodically. Authentication checks both the denylist and family state; the latter also invalidates other access tokens from that family.
 
 ### Role and document access
 
-Users have one `Role` value (`customer` or `admin`). `@Roles(Role.Admin)` marks routes that require the admin role, and the global `RolesGuard` checks the authenticated user's current role. For example, `GET /users` is admin-only. Document upload accepts `.pdf`, `.txt`, and `.md` files as multipart data under the `files` field. `GET /files/:id` compares the document owner with the authenticated user and is intended to return `403` for another user's document. The current service lookup does not explicitly load the `user` relation, so this check should load that relation or compare the foreign key directly before relying on that behavior.
+Users have one `Role` value (`customer` or `admin`). `@Roles(Role.Admin)` marks routes that require the admin role, and the global `RolesGuard` checks the authenticated user's current role. For example, `GET /users` is admin-only. The authenticated user is reloaded on each request, so a role change takes effect on the next request. `GET /files/:id` loads the document owner and returns `403` for another user's document.
 
 ### Running the demos
 
@@ -627,7 +668,7 @@ pnpm demo:reuse
 pnpm demo:rbac
 ```
 
-The auth demo checks sign-up, access-token requirements, refresh, and sign-out. The RBAC demo checks anonymous access, document ownership, the admin-only users route, and rejection of a malformed token. The reuse demo is intended to check refresh-token replay and family revocation; its current implementation passes access tokens to `/auth/refresh` for the `r1-reuse` and `r2-after-reuse` requests, so those checks do not yet demonstrate refresh-token replay or family revocation. To verify replay behavior, the repeated request must submit the already-used `r1RefreshToken` to `/auth/refresh`, then check that both access tokens are rejected.
+The auth demo checks sign-in, access-token requirements, refresh, and sign-out. The RBAC demo checks anonymous access, document ownership, the admin-only users route, and rejection of a token with a modified payload and unchanged signature. The reuse demo submits an already-used refresh token and then checks that its successor is rejected.
 
 ## Files
 
