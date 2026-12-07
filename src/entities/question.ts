@@ -19,7 +19,7 @@ export class Question extends Base {
     enum: QuestionType,
     default: QuestionType.MultipleChoice,
   })
-  question_type: QuestionType;
+  questionType: QuestionType;
 
   @Column({ type: 'text' })
   value: string;

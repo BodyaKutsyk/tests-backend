@@ -1,11 +1,14 @@
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
+  IsArray,
   IsEnum,
   IsNumber,
   IsOptional,
+  IsString,
   IsUUID,
   ValidateBy,
+  ValidateNested,
 } from 'class-validator';
 import { QuestionType } from '../../types/temporary.js';
 import { PartialType } from '@nestjs/mapped-types';
@@ -13,6 +16,7 @@ import {
   BRAKE_OUTBOX_RELAY_NUM,
   BRAKE_TRANSACTION_NUM,
 } from '../../utils/demos.js';
+import { plainToInstance, Transform } from 'class-transformer';
 
 export class CreateTestDto {
   @IsOptional()
@@ -43,3 +47,27 @@ export class CreateTestDto {
 }
 
 export class UpdateTestDto extends PartialType(CreateTestDto) {}
+
+export class AnswerValueDto {
+  @IsOptional()
+  @IsString()
+  answer?: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  answerId?: string;
+}
+
+export class SubmitTestAttemptDto {
+  @ValidateNested({ each: true })
+  @Transform(({ value }) => {
+    const map = new Map<string, AnswerValueDto>();
+    if (value && typeof value === 'object') {
+      for (const [key, val] of Object.entries(value)) {
+        map.set(key, plainToInstance(AnswerValueDto, val));
+      }
+    }
+    return map;
+  })
+  answers: Map<string, AnswerValueDto>;
+}

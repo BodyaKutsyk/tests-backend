@@ -10,10 +10,10 @@ async function main() {
 
   try {
     await helper.dataSource.initialize();
-    const signUpResult = await helper.signUp();
+    const signUpResult = await helper.signIn();
 
     if (!signUpResult.ok || !('data' in signUpResult)) {
-      throw new Error(`Sign-up failed`);
+      throw new Error(`Sign-in failed`);
     }
 
     const { accessToken } = signUpResult.data;

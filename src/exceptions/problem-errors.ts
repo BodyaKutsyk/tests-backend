@@ -67,6 +67,17 @@ export class UnauthorizedProblem extends Problem {
   }
 }
 
+export class ForbiddenProblem extends Problem {
+  constructor({
+    title = 'Forbidden',
+    detail = title,
+    status = 403,
+    ...problem
+  }: ProblemArgs = {}) {
+    super({ title, status, detail, ...problem });
+  }
+}
+
 export class UnprocessableProblem extends Problem {
   constructor({
     title = 'Unprocessable content',

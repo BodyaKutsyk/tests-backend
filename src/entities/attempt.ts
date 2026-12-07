@@ -31,7 +31,7 @@ export class Attempt extends Base {
   @Max(100)
   score: number;
 
-  @OneToMany(() => Response, (response) => response.attempt)
+  @OneToMany(() => Response, (response) => response.attempt, { cascade: true })
   responses: Relation<Response[]>;
 
   @OneToOne(() => EvaluationJob, (evaluationJob) => evaluationJob.attempt)

@@ -1,3 +1,4 @@
+import { GenerationJobsController } from './generation-jobs.controller.js';
 import { Module } from '@nestjs/common';
 import { GenerationJobsEventService } from './generation-jobs-event.service.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -25,6 +26,7 @@ import { OutboxModule } from '../outbox/outbox.module.js';
     DoclingModule,
     LlmModule,
   ],
+  controllers: [GenerationJobsController],
   providers: [
     GenerationJobsTopologyService,
     GenerationJobsConsumer,

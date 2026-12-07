@@ -6,6 +6,7 @@ import {
   IntentBulkUploadResponse,
 } from '../../../src/documents/types/response.js';
 import { DocumentUploadType } from '../../../src/entities/document.js';
+import { type GetTestResponse } from '../../../src/tests/types/tests-response.dto.js';
 
 interface AuthResponse {
   accessToken: string;
@@ -90,6 +91,14 @@ export class Helper24 extends Helper {
     return this.post<AuthResponse>('/auth/sign-up', data);
   }
 
+  async signIn() {
+    const data = {
+      email: 'test@gmail.com',
+      password: 'Test1234!',
+    };
+    return this.post<AuthResponse>('/auth/sign-in', data);
+  }
+
   async signUpAndLogin(): Promise<HttpResult<AuthResponse>> {
     const data = {
       email: `user-${randomUUID()}@example.com`,
@@ -112,6 +121,39 @@ export class Helper24 extends Helper {
       '/auth/sign-out',
       { refreshToken },
       { Authorization: `Bearer ${accessToken}` },
+    );
+  }
+
+  async getTestStatus(generationJobId: string, accessToken: string) {
+    const result = await this.get<{ testId: string | null; status: string }>(
+      `/generation-jobs/${generationJobId}`,
+      { Authorization: `Bearer ${accessToken}` },
+    );
+    if (result.status !== 200)
+      throw new Error(`Get job failed: ${JSON.stringify(result.data)}`);
+    return result.data as { testId: string | null; status: string };
+  }
+
+  async getTest(testId: string, accessToken: string): Promise<GetTestResponse> {
+    const result = await this.get<GetTestResponse>(`/tests/${testId}`, {
+      Authorization: `Bearer ${accessToken}`,
+    });
+    if (result.status !== 200)
+      throw new Error(`Get test failed: ${JSON.stringify(result.data)}`);
+    return result.data as GetTestResponse;
+  }
+
+  async passTest(
+    testId: string,
+    answers: Record<string, { answerId: string }>,
+    accessToken: string,
+  ) {
+    return this.post(
+      `/tests/${testId}/attempts`,
+      { answers },
+      {
+        Authorization: `Bearer ${accessToken}`,
+      },
     );
   }
 
