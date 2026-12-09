@@ -2,16 +2,16 @@ import { jest } from '@jest/globals';
 import { TestsGeneratorWorkerService } from './tests-generator-worker.service.js';
 import { QuestionType } from '../../types/temporary.js';
 import { DocumentNotReadyError } from '../document-not-ready.error.js';
+import { createGeneratedTestSchema } from '../types/schemas.js';
 
 describe('TestsGeneratorWorkerService', () => {
   const question = (text: string) => ({
     text,
     explanation: 'A short answer',
-    type: QuestionType.OpenEnded,
     options: [],
   });
 
-  function setup(responses: Array<unknown | Error>) {
+  function setup(responses: Array<unknown | Error>, isLocal = true) {
     const query: any = {};
     for (const method of [
       'innerJoin',
@@ -39,9 +39,56 @@ describe('TestsGeneratorWorkerService', () => {
     const service = new TestsGeneratorWorkerService(
       { createQueryBuilder: () => query } as any,
       { generateObject } as any,
+      { isLocal: () => isLocal } as any,
     );
     return { service, generateObject, query };
   }
+
+  it.each([
+    [
+      QuestionType.OpenEnded,
+      { text: 'What?', explanation: 'Answer.', options: [] },
+    ],
+    [
+      QuestionType.MultipleChoice,
+      {
+        text: 'What?',
+        explanation: 'Answer.',
+        options: ['One', 'Two', 'Three', 'Four'],
+        correctOptionIndex: 0,
+      },
+    ],
+  ])('accepts AI questions without type for %s', async (type, item) => {
+    const parsed = createGeneratedTestSchema(type, 1).parse({
+      questions: [item],
+    });
+    const { service } = setup([parsed.questions]);
+    const result = await service.generate(
+      { jobId: 'job', questionCount: 1, questionType: type },
+      { questions: [], attempts: 0, emptyBatches: 0 },
+      async () => {},
+    );
+    expect(result[0].type).toBe(type);
+    if (type === QuestionType.MultipleChoice) {
+      expect(result[0].options.find((option) => option.isCorrect)?.text).toBe(
+        'One',
+      );
+    }
+  });
+
+  it('uses larger batches for remote models', async () => {
+    const questions = Array.from({ length: 6 }, (_, index) =>
+      question(`Question ${index}?`),
+    );
+    const { service, generateObject } = setup([questions], false);
+    const result = await service.generate(
+      { jobId: 'job', questionCount: 6, questionType: QuestionType.OpenEnded },
+      { questions: [], attempts: 0, emptyBatches: 0 },
+      async () => {},
+    );
+    expect(result).toHaveLength(6);
+    expect(generateObject).toHaveBeenCalledTimes(1);
+  });
 
   it('generates multiple questions per request and returns partial results on a later failure', async () => {
     const { service, generateObject } = setup([
@@ -90,7 +137,7 @@ describe('TestsGeneratorWorkerService', () => {
   it('resumes from a saved batch and persists new progress', async () => {
     const { service, generateObject } = setup([[question('Second?')]]);
     const save = jest.fn<() => Promise<void>>().mockResolvedValue();
-    const saved = question('First?');
+    const saved = { ...question('First?'), type: QuestionType.OpenEnded };
     const result = await service.generate(
       { jobId: 'job', questionCount: 2, questionType: QuestionType.OpenEnded },
       { questions: [saved], attempts: 1, emptyBatches: 0 },

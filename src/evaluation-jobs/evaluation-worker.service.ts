@@ -18,12 +18,15 @@ import {
 } from '../entities/evaluation-job.js';
 import { QuestionType } from '../types/temporary.js';
 import { evaluationPrompt, EvaluationInput } from './evaluation-prompt.js';
+import { LlmService } from '../llm/llm.service.js';
 import {
   dominantScript,
   hasWrongScript,
 } from '../generation-jobs/workers/generation-utils/content.js';
 
-const BATCH_SIZE = 1;
+const LOCAL_BATCH_SIZE = 1;
+const REMOTE_BATCH_SIZE = 10;
+const TOKENS_PER_RESPONSE = 300;
 const POLL_INTERVAL_MS = 10_000;
 const LEASE_MS = 5 * 60_000;
 const MAX_RETRIES = 3;
@@ -33,8 +36,8 @@ const evaluationSchema = z.object({
     z.object({
       responseId: z.string(),
       score: z.number().int().min(0).max(100),
-      explanation: z.string().min(1).max(240),
-      needsReview: z.boolean(),
+      explanation: z.string().nullable().optional(),
+      needsReview: z.boolean().optional(),
     }),
   ),
 });
@@ -46,9 +49,9 @@ function fallback(input: EvaluationInput): EvaluationResult {
   const explanation =
     dominantScript(text) === 'cyrillic'
       ? /[ыэъё]/i.test(text) && !/[іїєґ]/i.test(text)
-        ? 'Не удалось автоматически оценить ответ. Требуется проверка.'
-        : 'Не вдалося автоматично оцінити відповідь. Потрібна перевірка.'
-      : 'The answer could not be assessed automatically. Review is needed.';
+        ? 'Не удалось выполнить автоматическое оценивание. Требуется проверка.'
+        : 'Не вдалося виконати автоматичне оцінювання. Потрібна перевірка.'
+      : 'Automatic assessment was unsuccessful. Review is needed.';
   return {
     responseId: input.responseId,
     score: 0,
@@ -70,6 +73,7 @@ export class EvaluationWorkerService
     @InjectRepository(EvaluationJob)
     private readonly jobs: Repository<EvaluationJob>,
     private readonly ai: AiService,
+    private readonly llm: LlmService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -210,7 +214,8 @@ export class EvaluationWorkerService
       `Evaluating ${pending.length} open-ended responses for job ${job.id}`,
     );
 
-    for (let offset = 0; offset < pending.length; offset += BATCH_SIZE) {
+    const batchSize = this.llm.isLocal() ? LOCAL_BATCH_SIZE : REMOTE_BATCH_SIZE;
+    for (let offset = 0; offset < pending.length; offset += batchSize) {
       if (this.stopping) {
         await this.jobs.update(
           { id: job.id, leaseToken: token },
@@ -218,7 +223,7 @@ export class EvaluationWorkerService
         );
         return;
       }
-      const batch = pending.slice(offset, offset + BATCH_SIZE);
+      const batch = pending.slice(offset, offset + batchSize);
       const inputs: EvaluationInput[] = batch.map((response, index) => ({
         responseId: String(index + 1),
         question: response.question.value,
@@ -233,7 +238,7 @@ export class EvaluationWorkerService
           model: 'default',
           label: 'test-evaluation',
           schema: evaluationSchema,
-          maxOutputTokens: 400,
+          maxOutputTokens: TOKENS_PER_RESPONSE * batch.length,
           temperature: 0.2,
           ...evaluationPrompt(content, inputs),
         });
@@ -250,21 +255,17 @@ export class EvaluationWorkerService
             `AI returned an incomplete or invalid evaluation batch: expected ${inputs.map((input) => input.responseId).join(',')}, received ${object.results.map((result) => result.responseId).join(',')}`,
           );
         }
-        if (
-          object.results.some((result) =>
-            hasWrongScript(
-              result.explanation,
-              dominantScript(inputs[Number(result.responseId) - 1].question),
-            ),
-          )
-        ) {
-          throw new Error('AI returned an explanation in the wrong language');
-        }
-        results = object.results.map((result) =>
-          result.needsReview
-            ? fallback(inputs[Number(result.responseId) - 1])
-            : result,
-        );
+        results = object.results.map((result) => {
+          const input = inputs[Number(result.responseId) - 1];
+          if (result.needsReview !== false) return fallback(input);
+          if (result.score === 100) return { ...result, explanation: null };
+          const text = result.explanation?.trim();
+          if (!text || hasWrongScript(text, dominantScript(input.question)))
+            return fallback(input);
+          const explanation =
+            text.length > 240 ? `${text.slice(0, 239).trimEnd()}…` : text;
+          return { ...result, explanation };
+        });
       } catch (error) {
         if (job.retryCount < MAX_RETRIES) throw error;
         this.logger.warn(

@@ -10,115 +10,136 @@ import {
 } from '../entities/evaluation-job.js';
 import { QuestionType } from '../types/temporary.js';
 import { EvaluationWorkerService } from './evaluation-worker.service.js';
+import { LlmService } from '../llm/llm.service.js';
 
 describe('EvaluationWorkerService', () => {
-  it('evaluates answers individually and combines partial scores', async () => {
-    const responses = Array.from({ length: 4 }, (_, index) => ({
-      id: `response-${index}`,
-      value: 'A partial answer',
-      question: {
-        value: 'What is a network?',
-        questionType: QuestionType.OpenEnded,
-      },
-      evaluation: null,
-    }));
-    const attempt = {
-      id: 'attempt',
-      test: { id: 'test', questions: Array(5).fill({}) },
-      responses: [
-        ...responses,
-        {
-          question: { questionType: QuestionType.MultipleChoice },
-          answerOption: { isCorrect: true },
+  it.each([
+    [true, [1, 1, 1, 1]],
+    [false, [4]],
+  ])(
+    'evaluates with isLocal=%s and combines partial scores',
+    async (isLocal, batchSizes) => {
+      const responses = Array.from({ length: 4 }, (_, index) => ({
+        id: `response-${index}`,
+        value: 'A partial answer',
+        question: {
+          value: 'What is a network?',
+          questionType: QuestionType.OpenEnded,
         },
-      ],
-    };
-    const saved: Array<{ score: number; response: { id: string } }> = [];
-    const updates: unknown[] = [];
-    const documentQuery = {
-      innerJoin() {
-        return this;
-      },
-      select() {
-        return this;
-      },
-      async getRawMany() {
-        return [{ markdown: 'A network connects computers.' }];
-      },
-    };
-    const manager = {
-      getRepository(entity: unknown) {
-        if (entity === Attempt) return { findOneOrFail: async () => attempt };
-        if (entity === DocumentContents)
-          return { createQueryBuilder: () => documentQuery };
-        if (entity === Evaluation) return { find: async () => saved };
-        return { update: async () => ({ affected: 1 }) };
-      },
-      create(_entity: unknown, value: unknown) {
-        return value;
-      },
-      async save(
-        _entity: unknown,
-        values: Array<{ score: number; response: { id: string } }>,
-      ) {
-        saved.push(...values);
-      },
-      async increment() {},
-      async update(entity: unknown, criteria: unknown, value: unknown) {
-        updates.push({ entity, criteria, value });
-        return { affected: 1 };
-      },
-      async transaction(callback: (manager: unknown) => Promise<void>) {
-        await callback(manager);
-      },
-    };
-    const ai = {
-      generateObject: jest.fn(async (request: { prompt: string }) => ({
-        object: {
-          results: (
-            JSON.parse(request.prompt) as Array<{ responseId: string }>
-          ).map(({ responseId }) => ({
-            responseId,
-            score: 50,
-            explanation: 'Partially correct.',
-            needsReview: false,
-          })),
+        evaluation: null,
+      }));
+      const attempt = {
+        id: 'attempt',
+        test: { id: 'test', questions: Array(5).fill({}) },
+        responses: [
+          ...responses,
+          {
+            question: { questionType: QuestionType.MultipleChoice },
+            answerOption: { isCorrect: true },
+          },
+        ],
+      };
+      const saved: Array<{
+        score: number;
+        explanation: string | null;
+        response: { id: string };
+      }> = [];
+      const updates: unknown[] = [];
+      const documentQuery = {
+        innerJoin() {
+          return this;
         },
-      })),
-    };
-    const worker = new EvaluationWorkerService(
-      { manager } as unknown as Repository<EvaluationJob>,
-      ai as unknown as AiService,
-    );
-    await worker['evaluate'](
-      { id: 'job', attempt: { id: 'attempt' } } as EvaluationJob,
-      'token',
-    );
+        select() {
+          return this;
+        },
+        async getRawMany() {
+          return [{ markdown: 'A network connects computers.' }];
+        },
+      };
+      const manager = {
+        getRepository(entity: unknown) {
+          if (entity === Attempt) return { findOneOrFail: async () => attempt };
+          if (entity === DocumentContents)
+            return { createQueryBuilder: () => documentQuery };
+          if (entity === Evaluation) return { find: async () => saved };
+          return { update: async () => ({ affected: 1 }) };
+        },
+        create(_entity: unknown, value: unknown) {
+          return value;
+        },
+        async save(
+          _entity: unknown,
+          values: Array<{
+            score: number;
+            explanation: string | null;
+            response: { id: string };
+          }>,
+        ) {
+          saved.push(...values);
+        },
+        async increment() {},
+        async update(entity: unknown, criteria: unknown, value: unknown) {
+          updates.push({ entity, criteria, value });
+          return { affected: 1 };
+        },
+        async transaction(callback: (manager: unknown) => Promise<void>) {
+          await callback(manager);
+        },
+      };
+      let resultIndex = 0;
+      const ai = {
+        generateObject: jest.fn(async (request: { prompt: string }) => ({
+          object: {
+            results: (
+              JSON.parse(request.prompt) as {
+                answers: Array<{ responseId: string }>;
+              }
+            ).answers.map(({ responseId }) => ({
+              responseId,
+              score: resultIndex++ === 0 ? 100 : 50,
+              explanation: 'Partially correct.',
+              needsReview: false,
+            })),
+          },
+        })),
+      };
+      const worker = new EvaluationWorkerService(
+        { manager } as unknown as Repository<EvaluationJob>,
+        ai as unknown as AiService,
+        { isLocal: () => isLocal } as LlmService,
+      );
+      await worker['evaluate'](
+        { id: 'job', attempt: { id: 'attempt' } } as EvaluationJob,
+        'token',
+      );
 
-    expect(ai.generateObject).toHaveBeenCalledTimes(4);
-    expect(
-      ai.generateObject.mock.calls.map(
-        ([request]) => JSON.parse(request.prompt).length,
-      ),
-    ).toEqual([1, 1, 1, 1]);
-    expect(saved).toHaveLength(4);
-    expect(saved.map((evaluation) => evaluation.response.id)).toEqual(
-      responses.map((response) => response.id),
-    );
-    expect(updates).toContainEqual({
-      entity: Attempt,
-      criteria: 'attempt',
-      value: { score: 60 },
-    });
-    expect(updates).toContainEqual(
-      expect.objectContaining({
-        entity: EvaluationJob,
-        value: expect.objectContaining({ status: EvaluationJobStatus.Done }),
-      }),
-    );
-  });
+      expect(ai.generateObject).toHaveBeenCalledTimes(batchSizes.length);
+      expect(
+        ai.generateObject.mock.calls.map(
+          ([request]) => JSON.parse(request.prompt).answers.length,
+        ),
+      ).toEqual(batchSizes);
+      expect(saved).toHaveLength(4);
+      expect(saved[0].explanation).toBeNull();
+      expect(saved[1].explanation).toBe('Partially correct.');
+      expect(saved.map((evaluation) => evaluation.response.id)).toEqual(
+        responses.map((response) => response.id),
+      );
+      expect(updates).toContainEqual({
+        entity: Attempt,
+        criteria: 'attempt',
+        value: { score: 70 },
+      });
+      expect(updates).toContainEqual(
+        expect.objectContaining({
+          entity: EvaluationJob,
+          value: expect.objectContaining({ status: EvaluationJobStatus.Done }),
+        }),
+      );
+    },
+  );
 
-  it.each(['unavailable', 'needs review'])(
+  it.each(['unavailable', 'needs review', 'missing review flag'])(
     'uses a zero fallback when AI is %s',
     async (reason) => {
       const response = {
@@ -183,7 +204,7 @@ describe('EvaluationWorkerService', () => {
                   responseId: '1',
                   score: 50,
                   explanation: 'Недостатньо даних.',
-                  needsReview: true,
+                  ...(reason === 'needs review' ? { needsReview: true } : {}),
                 },
               ],
             },
@@ -193,6 +214,7 @@ describe('EvaluationWorkerService', () => {
       const worker = new EvaluationWorkerService(
         { manager } as unknown as Repository<EvaluationJob>,
         ai as unknown as AiService,
+        { isLocal: () => true } as LlmService,
       );
 
       await worker['evaluate'](
@@ -208,7 +230,7 @@ describe('EvaluationWorkerService', () => {
         expect.objectContaining({
           score: 0,
           explanation:
-            'Не вдалося автоматично оцінити відповідь. Потрібна перевірка.',
+            'Не вдалося виконати автоматичне оцінювання. Потрібна перевірка.',
         }),
       ]);
       expect(update).toHaveBeenCalledWith(Attempt, 'attempt', { score: 0 });
@@ -245,6 +267,7 @@ describe('EvaluationWorkerService', () => {
     const worker = new EvaluationWorkerService(
       jobs as unknown as Repository<EvaluationJob>,
       {} as AiService,
+      { isLocal: () => true } as LlmService,
     );
     jest
       .spyOn(worker as never, 'evaluate')

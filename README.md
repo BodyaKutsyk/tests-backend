@@ -10,6 +10,18 @@ User stories:
 
 You can upload .md/.txt files, set an amount and get wanted tests. Also, you can choose whenever you need open-ended or multiple-choice tests.
 
+## AI provider
+
+The application uses Ollama by default. To use OpenAI for both generation and evaluation, set these variables in the Infisical environment used by the API:
+
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-api-key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Restart the API after changing the settings. Switch back with `LLM_PROVIDER=ollama` and configure `OLLAMA_HOST`, `OLLAMA_PORT`, and `OLLAMA_MODEL`. OpenAI receives the document excerpts, questions, and answers needed for the requests. The current Docker Compose configuration still starts Ollama and waits for its model pull even when OpenAI is selected.
+
 ## Production image and security
 
 The production image uses a multi-stage build and a distroless Node.js runtime. It runs as `nonroot` without a shell; Infisical injects runtime secrets before starting the application. Docker Compose supplies the project ID and Infisical server address.

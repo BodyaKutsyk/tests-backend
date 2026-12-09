@@ -70,6 +70,8 @@ interface UploadFile {
   contentType?: string;
 }
 
+type TestAnswer = { answerId: string } | { answer: string };
+
 async function readResponseBody(response: Response): Promise<unknown> {
   const body = await response.text();
 
@@ -154,7 +156,7 @@ export class Helper24 extends Helper {
 
   async passTest(
     testId: string,
-    answers: Record<string, { answerId: string }>,
+    answers: Record<string, TestAnswer>,
     accessToken: string,
   ) {
     return this.post(

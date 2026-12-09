@@ -1,5 +1,6 @@
 export const GENERATION_CONFIG = {
-  batchSize: 3,
+  localBatchSize: 3,
+  remoteBatchSize: 10,
   chunkSize: 2400,
   maxExtraAttempts: 5,
   minExtraAttempts: 2,

@@ -18,28 +18,28 @@ async function main() {
 
     const { accessToken } = signUpResult.data;
 
-    const path = new URL('./cicd.pdf', import.meta.url);
+    const path = new URL('./mock2.docx', import.meta.url);
 
     const fileName = 'cicd.pdf';
     const contentMd5 = await createMd5FromFile(path);
     const buffer = await readFile(path);
 
     const documents = [
-      // {
-      // name: fileName,
-      // contentType:
-      //   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      // size: buffer.length,
-      // clientId: randomUUID(),
-      // contentMd5,
-      // },
       {
         name: fileName,
-        contentType: 'application/pdf',
+        contentType:
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         size: buffer.length,
         clientId: randomUUID(),
         contentMd5,
       },
+      // {
+      //   name: fileName,
+      //   contentType: 'application/pdf',
+      //   size: buffer.length,
+      //   clientId: randomUUID(),
+      //   contentMd5,
+      // },
     ];
 
     const results = await helper.intentUploads({ documents }, accessToken);

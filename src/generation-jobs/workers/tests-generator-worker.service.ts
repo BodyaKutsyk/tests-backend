@@ -10,6 +10,7 @@ import { QuestionType } from '../../types/temporary.js';
 import { generatePrompt } from './generate-prompt.js';
 import { DocumentNotReadyError } from '../document-not-ready.error.js';
 import { GENERATION_CONFIG as config } from './generation-utils/config.js';
+import { LlmService } from '../../llm/llm.service.js';
 import {
   splitContent,
   normalizeText,
@@ -38,6 +39,7 @@ export class TestsGeneratorWorkerService {
     @InjectRepository(GenerationJob)
     private readonly generationJobRepo: Repository<GenerationJob>,
     private readonly ai: AiService,
+    private readonly llm: LlmService,
   ) {}
 
   async generate(
@@ -68,7 +70,7 @@ export class TestsGeneratorWorkerService {
         checkpoint,
         saveProgress,
       );
-      this.logger.debug(`Ollama response received for job ${jobId}`);
+      this.logger.debug(`AI response received for job ${jobId}`);
       return questions;
     } catch (e) {
       if (!(e instanceof DocumentNotReadyError)) {
@@ -113,9 +115,16 @@ export class TestsGeneratorWorkerService {
     );
     const script = dominantScript(content);
     let duplicateOnlyBatches = checkpoint.emptyBatches;
-    const plannedBatches = Math.ceil(questionCount / config.batchSize);
+    const batchSize = this.llm.isLocal()
+      ? config.localBatchSize
+      : config.remoteBatchSize;
+    const plannedBatches = Math.ceil(questionCount / batchSize);
     const maxAttempts =
-      plannedBatches +
+      Math.max(
+        plannedBatches,
+        checkpoint.attempts +
+          Math.ceil((questionCount - questions.length) / batchSize),
+      ) +
       Math.min(
         config.maxExtraAttempts,
         Math.max(config.minExtraAttempts, chunks.length),
@@ -128,10 +137,7 @@ export class TestsGeneratorWorkerService {
         );
         break;
       }
-      const count = Math.min(
-        config.batchSize,
-        questionCount - questions.length,
-      );
+      const count = Math.min(batchSize, questionCount - questions.length);
       const attempt = batchIndex++;
       const chunkIndex = selectChunkIndex(
         attempt,
@@ -178,6 +184,7 @@ export class TestsGeneratorWorkerService {
       const previousCount = questions.length;
       this.collectQuestions(
         object.questions,
+        questionType,
         questions,
         seenQuestions,
         seenOptionSets,
@@ -208,6 +215,7 @@ export class TestsGeneratorWorkerService {
 
   private collectQuestions(
     batch: z.infer<ReturnType<typeof createGeneratedTestSchema>>['questions'],
+    questionType: QuestionType,
     questions: GeneratedQuestion[],
     seenQuestions: Set<string>,
     seenOptionSets: Set<string>,
@@ -235,7 +243,7 @@ export class TestsGeneratorWorkerService {
         );
         continue;
       }
-      if (question.type === QuestionType.MultipleChoice) {
+      if ('correctOptionIndex' in question) {
         const { correctOptionIndex, options, ...data } = question;
         const normalizedOptions = options.map(normalizeText);
         const optionSet = JSON.stringify([...normalizedOptions].sort());
@@ -262,10 +270,14 @@ export class TestsGeneratorWorkerService {
             shuffledOptions[index],
           ];
         }
-        questions.push({ ...data, options: shuffledOptions });
+        questions.push({
+          ...data,
+          type: questionType,
+          options: shuffledOptions,
+        });
       } else {
         seenQuestions.add(normalizedText);
-        questions.push({ ...question, options: [] });
+        questions.push({ ...question, type: questionType, options: [] });
       }
     }
   }

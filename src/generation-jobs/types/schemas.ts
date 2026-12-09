@@ -13,12 +13,10 @@ export function createGeneratedTestSchema(
   const questionSchema =
     questionType === QuestionType.MultipleChoice
       ? questionBase.extend({
-          type: z.literal(QuestionType.MultipleChoice),
           options: z.array(z.string().min(1)).length(4),
           correctOptionIndex: z.number().int().min(0).max(3),
         })
       : questionBase.extend({
-          type: z.literal(QuestionType.OpenEnded),
           options: z.array(z.string().min(1)).max(0),
         });
 
