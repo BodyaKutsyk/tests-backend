@@ -25,6 +25,7 @@ import { GenerationJobsEventService } from '../generation-jobs/generation-jobs-e
 import { RequireHeaders } from '../guards/required-headers/required-headers.decorator.js';
 import { type AuthenticatedRequest } from '../types/request.js';
 import { GenerationJobsService } from '../generation-jobs/generation-jobs.service.js';
+import { EvaluateTestResponse } from '../attempts/types/response.js';
 
 const operations = new Map<string, CreateTestResponseDto>();
 
@@ -96,9 +97,10 @@ export class TestsController {
   ) {
     const userId = request.user.id;
 
-    return this.testsService.getById(testId, userId);
+    return this.testsService.getByIdSerialized(testId, userId);
   }
 
+  @HttpCode(HttpStatus.ACCEPTED)
   @Post(':id/attempts')
   attemptTest(
     @Param(
@@ -111,7 +113,7 @@ export class TestsController {
     testId: string,
     @Req() request: AuthenticatedRequest,
     @Body() answers: SubmitTestAttemptDto,
-  ) {
+  ): Promise<EvaluateTestResponse> {
     const userId = request.user.id;
     return this.testsService.attempt(testId, userId, answers);
   }

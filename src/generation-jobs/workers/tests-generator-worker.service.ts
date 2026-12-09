@@ -94,7 +94,9 @@ export class TestsGeneratorWorkerService {
     }) => Promise<void>,
   ) {
     const chunks = splitContent(content);
+
     if (!chunks.length) throw new Error('Document content is empty');
+
     let batchIndex = checkpoint.attempts;
     const questions = [...checkpoint.questions];
     const seenQuestions = new Set(

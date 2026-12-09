@@ -4,8 +4,8 @@ import { GenerationJob } from '../entities/generation-job.js';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Test } from '../entities/test.js';
 import {
-  SubmitTestAttemptDto,
   CreateTestDto,
+  SubmitTestAttemptDto,
 } from './types/tests-request.dto.js';
 import {
   CreateTestResponseDto,
@@ -26,7 +26,9 @@ import {
   NotFoundProblem,
   UnprocessableProblem,
 } from '../exceptions/problem-errors.js';
-import { AttemptService } from '../attempt/attempt.service.js';
+import { AttemptsService } from '../attempts/attempts.service.js';
+import { QuestionType } from '../types/temporary.js';
+import { EvaluateTestResponse } from '../attempts/types/response.js';
 
 @Injectable()
 export class TestsService {
@@ -37,7 +39,7 @@ export class TestsService {
     private readonly testsRepo: Repository<Test>,
     private readonly testsPublisher: TestsPublisher,
     private readonly redisCacheService: RedisCacheService,
-    private readonly attemptService: AttemptService,
+    private readonly attemptService: AttemptsService,
   ) {}
 
   async create(
@@ -75,7 +77,10 @@ export class TestsService {
     };
   }
 
-  async getById(testId: string, userId: string): Promise<GetTestResponse> {
+  async getByIdSerialized(
+    testId: string,
+    userId: string,
+  ): Promise<GetTestResponse> {
     const test = await this.testsRepo.findOne({
       where: {
         id: testId,
@@ -105,7 +110,17 @@ export class TestsService {
       throw new NotFoundProblem({ detail: 'Test not found' });
     }
 
-    return test;
+    return {
+      ...test,
+      questions: test.questions.map((question) => {
+        if (question.questionType === QuestionType.MultipleChoice) {
+          return question;
+        }
+
+        const { answerOptions, ...openEndedQuestion } = question;
+        return openEndedQuestion;
+      }),
+    };
   }
 
   async getAllByUserId(userId: string) {
@@ -154,14 +169,18 @@ export class TestsService {
     }
   }
 
-  async attempt(testId: string, userId: string, answers: SubmitTestAttemptDto) {
+  async attempt(
+    testId: string,
+    userId: string,
+    answers: SubmitTestAttemptDto,
+  ): Promise<EvaluateTestResponse> {
     if (!validateAnswersDto(answers)) {
       throw new UnprocessableProblem({
         detail: 'Attempt should have answer or its id',
       });
     }
 
-    const test = await this.getByIdWithCorrectAnswers(testId);
+    const test = await this.getById(testId);
 
     if (test.userId !== userId) {
       throw new ForbiddenProblem({
@@ -172,18 +191,11 @@ export class TestsService {
     return this.attemptService.evaluateTest(test, answers, userId);
   }
 
-  async getByIdWithCorrectAnswers(testId: string): Promise<Test> {
-    const test = await this.testsRepo
-      .createQueryBuilder('test')
-      .leftJoinAndSelect('test.questions', 'question')
-      .leftJoinAndSelect(
-        'question.answerOptions',
-        'answerOption',
-        'answerOption.isCorrect = :isCorrect',
-        { isCorrect: true },
-      )
-      .where('test.id = :testId', { testId })
-      .getOne();
+  async getById(testId: string): Promise<Test> {
+    const test = await this.testsRepo.findOne({
+      where: { id: testId },
+      relations: { questions: { answerOptions: true } },
+    });
 
     if (!test) {
       throw new NotFoundProblem({ detail: `Test with ${testId} not found` });

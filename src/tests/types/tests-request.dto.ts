@@ -1,7 +1,7 @@
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
-  IsArray,
+  IsDefined,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -59,6 +59,7 @@ export class AnswerValueDto {
 }
 
 export class SubmitTestAttemptDto {
+  @IsDefined()
   @ValidateNested({ each: true })
   @Transform(({ value }) => {
     const map = new Map<string, AnswerValueDto>();

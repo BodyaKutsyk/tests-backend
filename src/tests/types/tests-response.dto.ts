@@ -1,5 +1,5 @@
 import { GenerationJobStatus } from '../../entities/generation-job.js';
-import { Question } from '../../entities/question.js';
+import { QuestionType } from '../../types/temporary.js';
 
 export class CreateTestResponseDto {
   id: string;
@@ -7,9 +7,18 @@ export class CreateTestResponseDto {
   createdAt: Date;
 }
 
+interface TestQuestionResponse {
+  id: string;
+  value: string;
+  questionType: QuestionType;
+  answerOptions?: {
+    id: string;
+    value: string;
+  }[];
+}
+
 export interface GetTestResponse {
   id: string;
   name: string;
-  createdAt: Date;
-  questions: Question[];
+  questions: TestQuestionResponse[];
 }
