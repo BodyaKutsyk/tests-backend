@@ -18,17 +18,24 @@ async function main() {
 
     const { accessToken } = signUpResult.data;
 
-    const path = new URL('./mock2.docx', import.meta.url);
+    const path = new URL('./cicd.pdf', import.meta.url);
 
-    const fileName = 'mock.docx';
+    const fileName = 'cicd.pdf';
     const contentMd5 = await createMd5FromFile(path);
     const buffer = await readFile(path);
 
     const documents = [
+      // {
+      // name: fileName,
+      // contentType:
+      //   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      // size: buffer.length,
+      // clientId: randomUUID(),
+      // contentMd5,
+      // },
       {
         name: fileName,
-        contentType:
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        contentType: 'application/pdf',
         size: buffer.length,
         clientId: randomUUID(),
         contentMd5,
@@ -44,25 +51,28 @@ async function main() {
     }
 
     const intent = results.data[0];
-    if (!intent || !('uploadUrl' in intent)) {
-      throw new Error('Failed to create upload URL');
-    }
 
-    const upload = await helper.putToS3(intent.uploadUrl, buffer, {
-      'Content-Type': documents[0].contentType,
-      'Content-MD5': contentMd5,
-    });
-    if (upload.status < 200 || upload.status >= 300) {
-      throw new Error(`Upload failed (${upload.status})`);
-    }
+    if (intent.status !== 'completed') {
+      if (!intent || !('uploadUrl' in intent)) {
+        throw new Error('Failed to create upload URL');
+      }
 
-    const commit = await helper.bulkCommit([intent.id], accessToken);
-    if (
-      !commit.ok ||
-      !('data' in commit) ||
-      commit.data[0]?.status !== DocumentStatus.Completed
-    ) {
-      throw new Error('Failed to commit document');
+      const upload = await helper.putToS3(intent.uploadUrl, buffer, {
+        'Content-Type': documents[0].contentType,
+        'Content-MD5': contentMd5,
+      });
+      if (upload.status < 200 || upload.status >= 300) {
+        throw new Error(`Upload failed (${upload.status})`);
+      }
+
+      const commit = await helper.bulkCommit([intent.id], accessToken);
+      if (
+        !commit.ok ||
+        !('data' in commit) ||
+        commit.data[0]?.status !== DocumentStatus.Completed
+      ) {
+        throw new Error('Failed to commit document');
+      }
     }
 
     const ids = [intent.id];
@@ -70,7 +80,7 @@ async function main() {
     const result = await helper.createTest(
       {
         files: ids,
-        questionType: QuestionType.MultipleChoice,
+        questionType: QuestionType.OpenEnded,
         questionCount: 10,
       },
       randomUUID(),

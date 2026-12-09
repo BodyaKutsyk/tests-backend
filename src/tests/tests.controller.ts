@@ -100,6 +100,19 @@ export class TestsController {
     return this.testsService.getByIdSerialized(testId, userId);
   }
 
+  @Get(':id/attempts/:attemptId')
+  getAttemptResult(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) testId: string,
+    @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.testsService.getAttemptResult(
+      testId,
+      attemptId,
+      request.user.id,
+    );
+  }
+
   @HttpCode(HttpStatus.ACCEPTED)
   @Post(':id/attempts')
   attemptTest(

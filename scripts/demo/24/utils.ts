@@ -143,6 +143,15 @@ export class Helper24 extends Helper {
     return result.data as GetTestResponse;
   }
 
+  async getAttempt(testId: string, attemptId: string, accessToken: string) {
+    const result = await this.get(`/tests/${testId}/attempts/${attemptId}`, {
+      Authorization: `Bearer ${accessToken}`,
+    });
+    if (result.status !== 200)
+      throw new Error(`Get test failed: ${JSON.stringify(result.data)}`);
+    return result.data;
+  }
+
   async passTest(
     testId: string,
     answers: Record<string, { answerId: string }>,

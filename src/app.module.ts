@@ -35,6 +35,7 @@ import {
 } from '@nestjs/authentication';
 import { RolesGuard } from './guards/roles.guard.js';
 import { getSigningKey } from './auth/jwt/signing-key.js';
+import { EvaluationJobsModule } from './evaluation-jobs/evaluation-jobs.module.js';
 
 @Module({
   imports: [
@@ -120,6 +121,7 @@ import { getSigningKey } from './auth/jwt/signing-key.js';
     DocumentsGarbageCollectorModule,
     AuthModule,
     DbCounterModule,
+    EvaluationJobsModule,
   ],
   controllers: [AppController],
   providers: [

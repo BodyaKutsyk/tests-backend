@@ -11,7 +11,7 @@ import { Attempt } from './attempt.js';
 import { Evaluation } from './evaluation.js';
 
 // TODO: place to the domain-owned type
-enum EvaluationJobStatus {
+export enum EvaluationJobStatus {
   Queued = 'queued',
   Evaluating = 'evaluating',
   Done = 'done',
@@ -29,6 +29,15 @@ export class EvaluationJob extends Base {
 
   @Column({ type: 'int', default: 0 })
   processed: number;
+
+  @Column({ type: 'int', default: 0 })
+  retryCount: number;
+
+  @Column({ type: 'uuid', nullable: true })
+  leaseToken: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  leaseUntil: Date | null;
 
   @OneToMany(() => Evaluation, (evaluation) => evaluation.evaluationJob)
   evaluations: Relation<Evaluation[]>;

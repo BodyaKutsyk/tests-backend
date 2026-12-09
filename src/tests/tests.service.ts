@@ -191,6 +191,10 @@ export class TestsService {
     return this.attemptService.evaluateTest(test, answers, userId);
   }
 
+  async getAttemptResult(testId: string, attemptId: string, userId: string) {
+    return this.attemptService.getResult(testId, attemptId, userId);
+  }
+
   async getById(testId: string): Promise<Test> {
     const test = await this.testsRepo.findOne({
       where: { id: testId },

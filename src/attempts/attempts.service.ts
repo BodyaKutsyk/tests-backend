@@ -11,7 +11,10 @@ import {
 import { Question } from '../entities/question.js';
 import { EvaluateTestResponse } from './types/response.js';
 import { AttemptsPublisher } from './attempts.publisher.js';
-import { UnprocessableProblem } from '../exceptions/problem-errors.js';
+import {
+  NotFoundProblem,
+  UnprocessableProblem,
+} from '../exceptions/problem-errors.js';
 
 export interface MultipleChoiceResponseItem {
   questionId: string;
@@ -96,26 +99,72 @@ export class AttemptsService {
     });
 
     const roundedScore = Math.round(score);
-    await this.attemptRepo.manager.transaction(async (manager) => {
-      const attempt = await this.initAttempt({
-        manager,
-        testId: test.id,
-        userId,
-        score: roundedScore,
-        responses: attemptResponses,
-      });
+    const attempt = await this.attemptRepo.manager.transaction(
+      async (manager) => {
+        const attempt = await this.initAttempt({
+          manager,
+          testId: test.id,
+          userId,
+          score: roundedScore,
+          responses: attemptResponses,
+        });
 
-      if (attemptResponses.openEnded.length > 0) {
-        await this.attemptsPublisher.queue(attempt.id, manager);
-      }
+        if (attemptResponses.openEnded.length > 0) {
+          await this.attemptsPublisher.queue(attempt.id, manager);
+        }
+        return attempt;
+      },
+    );
+
+    const pending = attemptResponses.openEnded.length > 0;
+    return {
+      attemptId: attempt.id,
+      status: pending ? 'pending' : 'done',
+      responses: attemptResponses.multipleChoice,
+      score: pending ? null : roundedScore,
+    };
+  }
+
+  async getResult(testId: string, attemptId: string, userId: string) {
+    const attempt = await this.attemptRepo.findOne({
+      where: { id: attemptId, test: { id: testId }, user: { id: userId } },
+      relations: {
+        evaluationJob: true,
+        responses: { question: true, answerOption: true, evaluation: true },
+      },
     });
 
-    if (attemptResponses.openEnded.length === 0) {
-      return {
-        responses: attemptResponses.multipleChoice,
-        score: roundedScore,
-      };
-    }
+    if (!attempt) throw new NotFoundProblem({ detail: 'Attempt not found' });
+
+    const hasOpenAnswers = attempt.responses.some(
+      (response) => response.question.questionType === QuestionType.OpenEnded,
+    );
+    const status =
+      attempt.evaluationJob?.status ?? (hasOpenAnswers ? 'pending' : 'done');
+
+    return {
+      attemptId: attempt.id,
+      status,
+      processed: attempt.evaluationJob?.processed ?? 0,
+      score: status === 'done' ? attempt.score : null,
+      responses: attempt.responses.map((response) => ({
+        questionId: response.question.id,
+        ...(response.answerOption
+          ? {
+              answerOptionId: response.answerOption.id,
+              isCorrect: response.answerOption.isCorrect,
+            }
+          : {
+              value: response.value,
+              evaluation: response.evaluation
+                ? {
+                    score: response.evaluation.score,
+                    explanation: response.evaluation.explanation,
+                  }
+                : null,
+            }),
+      })),
+    };
   }
 
   private evaluateMultipleChoiceQuestion({
