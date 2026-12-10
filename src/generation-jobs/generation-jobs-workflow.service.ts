@@ -208,6 +208,8 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
         test,
         value: generated.text,
         questionType: generated.type,
+        expectedAnswer: generated.explanation ?? null,
+        sourceExcerpt: generated.sourceExcerpt ?? null,
       }),
     );
     if (!generated.options.length) return;

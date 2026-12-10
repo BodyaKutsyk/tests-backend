@@ -24,6 +24,12 @@ export class Question extends Base {
   @Column({ type: 'text' })
   value: string;
 
+  @Column({ type: 'text', nullable: true, select: false })
+  expectedAnswer: string | null;
+
+  @Column({ type: 'text', nullable: true, select: false })
+  sourceExcerpt: string | null;
+
   @ManyToOne(() => Test, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'test_id' })
   test: Relation<Test>;

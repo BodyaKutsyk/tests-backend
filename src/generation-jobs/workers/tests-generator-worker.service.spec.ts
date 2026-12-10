@@ -69,6 +69,7 @@ describe('TestsGeneratorWorkerService', () => {
       async () => {},
     );
     expect(result[0].type).toBe(type);
+    expect(result[0].sourceExcerpt).toBe('A document with enough text.');
     if (type === QuestionType.MultipleChoice) {
       expect(result[0].options.find((option) => option.isCorrect)?.text).toBe(
         'One',

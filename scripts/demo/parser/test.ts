@@ -18,17 +18,18 @@ async function main() {
 
     const { accessToken } = signUpResult.data;
 
-    const path = new URL('./mock2.docx', import.meta.url);
+    const path = new URL('./mock.pdf', import.meta.url);
 
-    const fileName = 'cicd.pdf';
+    const fileName = 'mock.pdf';
     const contentMd5 = await createMd5FromFile(path);
     const buffer = await readFile(path);
 
     const documents = [
       {
         name: fileName,
-        contentType:
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        contentType: 'application/pdf',
+        // contentType:
+        //   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         size: buffer.length,
         clientId: randomUUID(),
         contentMd5,

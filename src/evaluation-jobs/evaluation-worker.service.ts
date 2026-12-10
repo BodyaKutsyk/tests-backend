@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { Attempt } from '../entities/attempt.js';
 import { DocumentContents } from '../entities/document-contents.js';
 import { Evaluation } from '../entities/evaluation.js';
+import { Question } from '../entities/question.js';
 import {
   EvaluationJob,
   EvaluationJobStatus,
@@ -210,6 +211,16 @@ export class EvaluationWorkerService
         !response.evaluation,
     );
 
+    const evidence = pending.length
+      ? await this.jobs.manager.getRepository(Question).find({
+          where: { id: In(pending.map((response) => response.question.id)) },
+          select: { id: true, expectedAnswer: true, sourceExcerpt: true },
+        })
+      : [];
+    const evidenceByQuestion = new Map(
+      evidence.map((question) => [question.id, question]),
+    );
+
     this.logger.debug(
       `Evaluating ${pending.length} open-ended responses for job ${job.id}`,
     );
@@ -224,11 +235,16 @@ export class EvaluationWorkerService
         return;
       }
       const batch = pending.slice(offset, offset + batchSize);
-      const inputs: EvaluationInput[] = batch.map((response, index) => ({
-        responseId: String(index + 1),
-        question: response.question.value,
-        answer: response.value ?? '',
-      }));
+      const inputs: EvaluationInput[] = batch.map((response, index) => {
+        const question = evidenceByQuestion.get(response.question.id);
+        return {
+          responseId: String(index + 1),
+          question: response.question.value,
+          answer: response.value ?? '',
+          expectedAnswer: question?.expectedAnswer,
+          sourceExcerpt: question?.sourceExcerpt,
+        };
+      });
       this.logger.debug(
         `Requesting evaluation of responses ${offset + 1}-${offset + batch.length}/${pending.length} for job ${job.id}`,
       );
@@ -254,6 +270,50 @@ export class EvaluationWorkerService
           throw new Error(
             `AI returned an incomplete or invalid evaluation batch: expected ${inputs.map((input) => input.responseId).join(',')}, received ${object.results.map((result) => result.responseId).join(',')}`,
           );
+        }
+        const uncertain = object.results.filter(
+          (result) => result.needsReview !== false,
+        );
+        if (uncertain.length) {
+          const uncertainIds = new Set(
+            uncertain.map((result) => result.responseId),
+          );
+          const retryInputs = inputs.filter((input) =>
+            uncertainIds.has(input.responseId),
+          );
+          try {
+            const retry = await this.ai.generateObject({
+              model: 'default',
+              label: 'test-evaluation-context',
+              schema: evaluationSchema,
+              maxOutputTokens: TOKENS_PER_RESPONSE * retryInputs.length,
+              temperature: 0.2,
+              ...evaluationPrompt(content, retryInputs, true),
+            });
+            const retryIds = retry.object.results.map(
+              (result) => result.responseId,
+            );
+            if (
+              retryIds.length !== retryInputs.length ||
+              new Set(retryIds).size !== retryInputs.length ||
+              retryIds.some((id) => !uncertainIds.has(id))
+            ) {
+              throw new Error(
+                'AI returned an incomplete or invalid additional context batch',
+              );
+            }
+            const replacements = new Map(
+              retry.object.results.map((result) => [result.responseId, result]),
+            );
+            object.results = object.results.map(
+              (result) => replacements.get(result.responseId) ?? result,
+            );
+          } catch (error) {
+            this.logger.warn(
+              `Additional context evaluation failed for job ${job.id}`,
+              error,
+            );
+          }
         }
         results = object.results.map((result) => {
           const input = inputs[Number(result.responseId) - 1];

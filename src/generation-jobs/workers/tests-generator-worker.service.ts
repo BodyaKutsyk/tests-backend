@@ -23,6 +23,7 @@ export type GeneratedQuestion = {
   text: string;
   type: QuestionType;
   explanation: string;
+  sourceExcerpt?: string;
   options: Array<{ text: string; isCorrect: boolean }>;
 };
 
@@ -185,6 +186,7 @@ export class TestsGeneratorWorkerService {
       this.collectQuestions(
         object.questions,
         questionType,
+        chunks[chunkIndex],
         questions,
         seenQuestions,
         seenOptionSets,
@@ -216,6 +218,7 @@ export class TestsGeneratorWorkerService {
   private collectQuestions(
     batch: z.infer<ReturnType<typeof createGeneratedTestSchema>>['questions'],
     questionType: QuestionType,
+    sourceExcerpt: string,
     questions: GeneratedQuestion[],
     seenQuestions: Set<string>,
     seenOptionSets: Set<string>,
@@ -273,11 +276,17 @@ export class TestsGeneratorWorkerService {
         questions.push({
           ...data,
           type: questionType,
+          sourceExcerpt,
           options: shuffledOptions,
         });
       } else {
         seenQuestions.add(normalizedText);
-        questions.push({ ...question, type: questionType, options: [] });
+        questions.push({
+          ...question,
+          type: questionType,
+          sourceExcerpt,
+          options: [],
+        });
       }
     }
   }

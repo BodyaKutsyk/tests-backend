@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Attempt } from '../entities/attempt.js';
 import { DocumentContents } from '../entities/document-contents.js';
 import { Evaluation } from '../entities/evaluation.js';
+import { Question } from '../entities/question.js';
 import {
   EvaluationJob,
   EvaluationJobStatus,
@@ -14,11 +15,12 @@ import { LlmService } from '../llm/llm.service.js';
 
 describe('EvaluationWorkerService', () => {
   it.each([
-    [true, [1, 1, 1, 1]],
-    [false, [4]],
+    [true, [1, 1, 1, 1], false],
+    [false, [4], false],
+    [false, [4, 1], true],
   ])(
     'evaluates with isLocal=%s and combines partial scores',
-    async (isLocal, batchSizes) => {
+    async (isLocal, batchSizes, retryUncertain) => {
       const responses = Array.from({ length: 4 }, (_, index) => ({
         id: `response-${index}`,
         value: 'A partial answer',
@@ -61,6 +63,7 @@ describe('EvaluationWorkerService', () => {
           if (entity === Attempt) return { findOneOrFail: async () => attempt };
           if (entity === DocumentContents)
             return { createQueryBuilder: () => documentQuery };
+          if (entity === Question) return { find: async () => [] };
           if (entity === Evaluation) return { find: async () => saved };
           return { update: async () => ({ affected: 1 }) };
         },
@@ -87,21 +90,27 @@ describe('EvaluationWorkerService', () => {
         },
       };
       let resultIndex = 0;
+      let calls = 0;
       const ai = {
-        generateObject: jest.fn(async (request: { prompt: string }) => ({
-          object: {
-            results: (
-              JSON.parse(request.prompt) as {
-                answers: Array<{ responseId: string }>;
-              }
-            ).answers.map(({ responseId }) => ({
-              responseId,
-              score: resultIndex++ === 0 ? 100 : 50,
-              explanation: 'Partially correct.',
-              needsReview: false,
-            })),
-          },
-        })),
+        generateObject: jest.fn(async (request: { prompt: string }) => {
+          const isRetry = calls++ > 0;
+          return {
+            object: {
+              results: (
+                JSON.parse(request.prompt) as {
+                  answers: Array<{ responseId: string }>;
+                }
+              ).answers.map(({ responseId }) => ({
+                responseId,
+                score: resultIndex++ === 0 ? 100 : 50,
+                explanation: 'Partially correct.',
+                needsReview: Boolean(
+                  retryUncertain && !isRetry && responseId === '2',
+                ),
+              })),
+            },
+          };
+        }),
       };
       const worker = new EvaluationWorkerService(
         { manager } as unknown as Repository<EvaluationJob>,
@@ -176,6 +185,7 @@ describe('EvaluationWorkerService', () => {
             };
           if (entity === DocumentContents)
             return { createQueryBuilder: () => query };
+          if (entity === Question) return { find: async () => [] };
           if (entity === Evaluation) return { find: async () => saved };
           return { update };
         },
