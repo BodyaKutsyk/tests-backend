@@ -36,15 +36,20 @@ export class EvaluationJobsConsumer implements OnModuleInit {
     await this.channel.consume(
       EVALUATIONS_ROUTING_KEYS.queued,
       async (data) => {
-        if (!data) return;
+        if (!data) {
+          return;
+        }
 
         let event: RabbitMQEvent;
+
         try {
           event = JSON.parse(data.content.toString()) as RabbitMQEvent;
         } catch {
           this.channel.nack(data, false, false);
+
           return;
         }
+
         try {
           await this.jobs.create(event, this.constructor.name);
           this.channel.ack(data);

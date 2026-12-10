@@ -61,11 +61,15 @@ export class TestsService {
           GenerationJob,
           generationJobPayload,
         );
-        if (!skipPublish)
+
+        if (!skipPublish) {
           await this.testsPublisher.testJobCreated(savedJob, manager);
+        }
+
         if (questionCount === BRAKE_TRANSACTION_NUM) {
           throw new Error('second demo boom');
         }
+
         return savedJob;
       },
     );
@@ -118,6 +122,7 @@ export class TestsService {
         }
 
         const { answerOptions, ...openEndedQuestion } = question;
+
         return openEndedQuestion;
       }),
     };
@@ -147,11 +152,13 @@ export class TestsService {
         const tests = await this.testsRepo.find({
           where: { user: { id: userId } },
         });
+
         await this.redisCacheService.set(
           getRedisUserTestsCacheKey(userId),
           tests,
           jitter(300, 0.4),
         );
+
         return tests;
       } finally {
         await this.redisCacheService.releaseLock(

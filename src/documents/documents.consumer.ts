@@ -44,7 +44,9 @@ export class DocumentsConsumer implements OnApplicationBootstrap {
     await this.channel.consume(
       DOCUMENTS_ROUTING_KEYS.uploaded,
       async (data) => {
-        if (!data) return;
+        if (!data) {
+          return;
+        }
         const event = JSON.parse(data.content.toString()) as RabbitMQEvent;
         const manager = this.documentsRepo.manager;
 

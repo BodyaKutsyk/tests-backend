@@ -24,6 +24,7 @@ describe('generation job status', () => {
     const jobs = new GenerationJobsService({
       findOne,
     } as unknown as Repository<GenerationJob>);
+
     await expect(jobs.getStatus('job', 'user')).rejects.toMatchObject({
       statusCode: 404,
     });
@@ -39,14 +40,13 @@ describe('generation job status', () => {
       jobs as unknown as GenerationJobsService,
     );
     const received: unknown[] = [];
+
     await new Promise<void>((resolve, reject) =>
-      events
-        .stream('job', 'user')
-        .subscribe({
-          next: (event) => received.push(event.data),
-          complete: resolve,
-          error: reject,
-        }),
+      events.stream('job', 'user').subscribe({
+        next: (event) => received.push(event.data),
+        complete: resolve,
+        error: reject,
+      }),
     );
     expect(received).toEqual([done]);
   });
@@ -67,14 +67,13 @@ describe('generation job status', () => {
     );
     const received: unknown[] = [];
     const completed = new Promise<void>((resolve, reject) =>
-      events
-        .stream('job', 'user')
-        .subscribe({
-          next: (event) => received.push(event.data),
-          complete: resolve,
-          error: reject,
-        }),
+      events.stream('job', 'user').subscribe({
+        next: (event) => received.push(event.data),
+        complete: resolve,
+        error: reject,
+      }),
     );
+
     events.publish({
       id: 'job',
       status: GenerationJobStatus.Done,

@@ -16,7 +16,10 @@ export class GenerationJobsService {
       where: { id: jobId, user: { id: userId } },
       relations: { test: true },
     });
-    if (!job) throw new NotFoundProblem({ detail: 'Generation job not found' });
+
+    if (!job) {
+      throw new NotFoundProblem({ detail: 'Generation job not found' });
+    }
 
     return {
       id: job.id,

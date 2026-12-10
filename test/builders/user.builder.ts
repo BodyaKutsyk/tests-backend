@@ -16,6 +16,7 @@ export class UserBuilder {
 
   withEmail(email: string) {
     this.user.email = email;
+
     return this;
   }
 

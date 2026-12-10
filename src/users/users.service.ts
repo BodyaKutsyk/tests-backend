@@ -18,6 +18,7 @@ export class UsersService {
     @InjectRepository(User)
     private readonly usersRepo: Repository<User>,
   ) {}
+
   async getAll(
     limit: number,
     cursor?: CursorDto,
@@ -100,6 +101,7 @@ export class UsersService {
           detail: 'User with this email is already exists!',
         });
       }
+
       throw error;
     }
   }
@@ -109,6 +111,7 @@ export class UsersService {
     updateUserDto: Partial<CreateUserDto>,
   ): Promise<User> {
     const { passwordHash, ...parsed } = updateUserDto;
+
     return this.usersRepo.save({ id, ...parsed });
   }
 

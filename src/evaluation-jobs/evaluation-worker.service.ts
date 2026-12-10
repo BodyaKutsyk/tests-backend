@@ -53,6 +53,7 @@ function fallback(input: EvaluationInput): EvaluationResult {
         ? 'Не удалось выполнить автоматическое оценивание. Требуется проверка.'
         : 'Не вдалося виконати автоматичне оцінювання. Потрібна перевірка.'
       : 'Automatic assessment was unsuccessful. Review is needed.';
+
   return {
     responseId: input.responseId,
     score: 0,
@@ -84,13 +85,17 @@ export class EvaluationWorkerService
   async onModuleDestroy(): Promise<void> {
     this.stopping = true;
 
-    if (this.timer) clearTimeout(this.timer);
+    if (this.timer) {
+      clearTimeout(this.timer);
+    }
 
     await this.current;
   }
 
   private schedule(delay: number): void {
-    if (this.stopping) return;
+    if (this.stopping) {
+      return;
+    }
 
     this.timer = setTimeout(() => {
       this.current = this.run()
@@ -116,7 +121,9 @@ export class EvaluationWorkerService
     });
 
     for (const job of jobs) {
-      if (this.stopping) return;
+      if (this.stopping) {
+        return;
+      }
       await this.process(job.id);
     }
   }
@@ -144,9 +151,12 @@ export class EvaluationWorkerService
       .returning('id')
       .execute();
 
-    if (!claimed.affected) return;
+    if (!claimed.affected) {
+      return;
+    }
 
     let job: EvaluationJob | undefined;
+
     try {
       job = await this.jobs.findOneOrFail({
         where: { id: jobId },
@@ -157,6 +167,7 @@ export class EvaluationWorkerService
     } catch (error) {
       const retries = (job?.retryCount ?? 0) + 1;
       const retry = retries <= MAX_RETRIES;
+
       await this.jobs.update(
         { id: jobId, leaseToken: token },
         {
@@ -171,10 +182,12 @@ export class EvaluationWorkerService
         },
       );
       this.logger.error(`Evaluation job ${jobId} failed`, error);
-      if (retry)
+
+      if (retry) {
         this.logger.warn(
           `Retrying evaluation job ${jobId} (${retries}/${MAX_RETRIES})`,
         );
+      }
     }
   }
 
@@ -203,7 +216,9 @@ export class EvaluationWorkerService
       .getRawMany<{ markdown: string }>();
     const content = contents.map((item) => item.markdown).join('\n\n');
 
-    if (!content.trim()) throw new Error('Document content is not available');
+    if (!content.trim()) {
+      throw new Error('Document content is not available');
+    }
 
     const pending = attempt.responses.filter(
       (response) =>
@@ -226,17 +241,21 @@ export class EvaluationWorkerService
     );
 
     const batchSize = this.llm.isLocal() ? LOCAL_BATCH_SIZE : REMOTE_BATCH_SIZE;
+
     for (let offset = 0; offset < pending.length; offset += batchSize) {
       if (this.stopping) {
         await this.jobs.update(
           { id: job.id, leaseToken: token },
           { leaseToken: null, leaseUntil: null },
         );
+
         return;
       }
+
       const batch = pending.slice(offset, offset + batchSize);
       const inputs: EvaluationInput[] = batch.map((response, index) => {
         const question = evidenceByQuestion.get(response.question.id);
+
         return {
           responseId: String(index + 1),
           question: response.question.value,
@@ -245,10 +264,12 @@ export class EvaluationWorkerService
           sourceExcerpt: question?.sourceExcerpt,
         };
       });
+
       this.logger.debug(
         `Requesting evaluation of responses ${offset + 1}-${offset + batch.length}/${pending.length} for job ${job.id}`,
       );
       let results: EvaluationResult[];
+
       try {
         const { object, usage } = await this.ai.generateObject({
           model: 'default',
@@ -258,10 +279,12 @@ export class EvaluationWorkerService
           temperature: 0.2,
           ...evaluationPrompt(content, inputs),
         });
+
         this.logger.debug(
           `AI response received for evaluation job ${job.id} (output tokens: ${usage?.outputTokens ?? 'unknown'})`,
         );
         const ids = new Set(object.results.map((result) => result.responseId));
+
         if (
           ids.size !== batch.length ||
           object.results.length !== batch.length ||
@@ -271,9 +294,11 @@ export class EvaluationWorkerService
             `AI returned an incomplete or invalid evaluation batch: expected ${inputs.map((input) => input.responseId).join(',')}, received ${object.results.map((result) => result.responseId).join(',')}`,
           );
         }
+
         const uncertain = object.results.filter(
           (result) => result.needsReview !== false,
         );
+
         if (uncertain.length) {
           const uncertainIds = new Set(
             uncertain.map((result) => result.responseId),
@@ -281,6 +306,7 @@ export class EvaluationWorkerService
           const retryInputs = inputs.filter((input) =>
             uncertainIds.has(input.responseId),
           );
+
           try {
             const retry = await this.ai.generateObject({
               model: 'default',
@@ -293,6 +319,7 @@ export class EvaluationWorkerService
             const retryIds = retry.object.results.map(
               (result) => result.responseId,
             );
+
             if (
               retryIds.length !== retryInputs.length ||
               new Set(retryIds).size !== retryInputs.length ||
@@ -302,9 +329,11 @@ export class EvaluationWorkerService
                 'AI returned an incomplete or invalid additional context batch',
               );
             }
+
             const replacements = new Map(
               retry.object.results.map((result) => [result.responseId, result]),
             );
+
             object.results = object.results.map(
               (result) => replacements.get(result.responseId) ?? result,
             );
@@ -315,24 +344,38 @@ export class EvaluationWorkerService
             );
           }
         }
+
         results = object.results.map((result) => {
           const input = inputs[Number(result.responseId) - 1];
-          if (result.needsReview !== false) return fallback(input);
-          if (result.score === 100) return { ...result, explanation: null };
-          const text = result.explanation?.trim();
-          if (!text || hasWrongScript(text, dominantScript(input.question)))
+
+          if (result.needsReview !== false) {
             return fallback(input);
+          }
+
+          if (result.score === 100) {
+            return { ...result, explanation: null };
+          }
+          const text = result.explanation?.trim();
+
+          if (!text || hasWrongScript(text, dominantScript(input.question))) {
+            return fallback(input);
+          }
+
           const explanation =
             text.length > 240 ? `${text.slice(0, 239).trimEnd()}…` : text;
+
           return { ...result, explanation };
         });
       } catch (error) {
-        if (job.retryCount < MAX_RETRIES) throw error;
+        if (job.retryCount < MAX_RETRIES) {
+          throw error;
+        }
         this.logger.warn(
           `AI evaluation failed after retries for job ${job.id}; using a fallback score`,
         );
         results = inputs.map(fallback);
       }
+
       await this.jobs.manager.transaction(async (manager) => {
         const lease = await manager
           .getRepository(EvaluationJob)
@@ -340,7 +383,10 @@ export class EvaluationWorkerService
             { id: job.id, leaseToken: token },
             { leaseUntil: new Date(Date.now() + LEASE_MS), retryCount: 0 },
           );
-        if (!lease.affected) throw new Error('Evaluation job lease expired');
+
+        if (!lease.affected) {
+          throw new Error('Evaluation job lease expired');
+        }
         await manager.save(
           Evaluation,
           results.map((result) =>
@@ -365,6 +411,7 @@ export class EvaluationWorkerService
         `Evaluated ${offset + batch.length}/${pending.length} responses for job ${job.id}`,
       );
     }
+
     const evaluations = await this.jobs.manager
       .getRepository(Evaluation)
       .find({ where: { evaluationJob: { id: job.id } } });
@@ -377,6 +424,7 @@ export class EvaluationWorkerService
       multipleChoice * 100 +
       evaluations.reduce((sum, evaluation) => sum + evaluation.score, 0);
     const score = Math.round(total / attempt.test.questions.length);
+
     await this.jobs.manager.transaction(async (manager) => {
       const completed = await manager.update(
         EvaluationJob,
@@ -387,7 +435,10 @@ export class EvaluationWorkerService
           leaseUntil: null,
         },
       );
-      if (!completed.affected) throw new Error('Evaluation job lease expired');
+
+      if (!completed.affected) {
+        throw new Error('Evaluation job lease expired');
+      }
       await manager.update(Attempt, attempt.id, { score });
     });
     this.logger.debug(`Evaluation job ${job.id} completed with score ${score}`);

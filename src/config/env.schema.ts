@@ -48,18 +48,20 @@ export const envSchema = z
         message: 'Required when LLM_PROVIDER is openai',
       });
     }
+
     if (env.LLM_PROVIDER === 'ollama') {
       for (const key of [
         'OLLAMA_HOST',
         'OLLAMA_PORT',
         'OLLAMA_MODEL',
       ] as const) {
-        if (!env[key])
+        if (!env[key]) {
           ctx.addIssue({
             code: 'custom',
             path: [key],
             message: 'Required when LLM_PROVIDER is ollama',
           });
+        }
       }
     }
   });

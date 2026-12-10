@@ -118,6 +118,7 @@ describe('TestsController (e2e)', () => {
         buffer += value;
 
         const frames = buffer.split(/\r?\n\r?\n/);
+
         buffer = frames.pop() ?? '';
 
         for (const frame of frames) {
@@ -125,7 +126,9 @@ describe('TestsController (e2e)', () => {
             .split(/\r?\n/)
             .find((line) => line.startsWith('data:'));
 
-          if (!dataLine) continue;
+          if (!dataLine) {
+            continue;
+          }
 
           const event = JSON.parse(dataLine.slice(5).trim());
 

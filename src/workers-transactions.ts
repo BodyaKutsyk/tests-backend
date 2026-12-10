@@ -62,9 +62,11 @@ async function processQueuedJob(dataSource: DataSource, userId: string) {
       .execute();
 
     await queryRunner.commitTransaction();
+
     return updatedJob.raw.length > 0;
   } catch (e) {
     await queryRunner.rollbackTransaction();
+
     return false;
   } finally {
     await queryRunner.release();
@@ -78,6 +80,7 @@ async function transactionWithWorkers() {
     logger,
   });
   const workersManager = new WorkersManager(3);
+
   await dataSource.initialize();
   const user = await dataSource
     .createQueryBuilder(User, 'user')
@@ -103,6 +106,7 @@ async function transactionWithWorkers() {
 
   console.log(`Processed more than once: ${processedTwice}`);
   const executionTime = (new Date().getTime() - startTime) / 1000;
+
   console.log(
     `[${executionTime} s] Workers did total: ${totalOperations} operations`,
   );

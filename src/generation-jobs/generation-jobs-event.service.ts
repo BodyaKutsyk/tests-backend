@@ -32,7 +32,9 @@ export class GenerationJobsEventService {
       const subscription = this.events$
         .pipe(filter(({ id, event }) => id > lastId && event.id === jobId))
         .subscribe(() => subscriber.next());
+
       subscriber.next();
+
       return () => subscription.unsubscribe();
     });
 

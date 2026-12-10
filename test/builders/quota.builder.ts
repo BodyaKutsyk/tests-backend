@@ -20,11 +20,13 @@ export class QuotaBuilder {
 
   withType(quotaType: QuotaType) {
     this.quota.quotaType = quotaType;
+
     return this;
   }
 
   withMaxLimit(maxLimit: number) {
     this.quota.maxLimit = maxLimit;
+
     return this;
   }
 

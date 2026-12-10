@@ -49,6 +49,7 @@ it('uses the saved excerpt and expected answer for generated questions', () => {
       sourceExcerpt?: string;
     }>;
   };
+
   expect(result.excerpts).toEqual([saved]);
   expect(result.answers.map((answer) => answer.excerptIds)).toEqual([[0], [0]]);
   expect(result.answers[0].expectedAnswer).toBe('Connected devices.');

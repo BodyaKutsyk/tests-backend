@@ -20,6 +20,7 @@ describe('Quota repository (integration)', () => {
     const userRepo = dataSource.getRepository(User);
     const quotaRepo = dataSource.getRepository(Quota);
     const user = await userRepo.save(UserBuilder.aUser().build());
+
     await quotaRepo.save(QuotaBuilder.forUser(user).build());
     const quotas = (
       await userRepo.findOne({
@@ -27,17 +28,17 @@ describe('Quota repository (integration)', () => {
         relations: { quotas: true },
       })
     )?.quotas;
+
     expect(quotas?.length).toEqual(1);
   });
   test('forbids to create second storage quota for user', async () => {
     const userRepo = dataSource.getRepository(User);
     const quotaRepo = dataSource.getRepository(Quota);
     const user = await userRepo.save(UserBuilder.aUser().build());
+
     await quotaRepo.save(QuotaBuilder.forUser(user).build());
     await expect(
-      quotaRepo.save(
-        QuotaBuilder.forUser(user).withMaxLimit(1_024).build(),
-      ),
+      quotaRepo.save(QuotaBuilder.forUser(user).withMaxLimit(1_024).build()),
     ).rejects.toMatchObject({ code: '23505' });
   });
   test('forbids to set used quota greater than max value', async () => {
@@ -45,6 +46,7 @@ describe('Quota repository (integration)', () => {
     const quotaRepo = dataSource.getRepository(Quota);
     const user = await userRepo.save(UserBuilder.aUser().build());
     const quota = await quotaRepo.save(QuotaBuilder.forUser(user).build());
+
     await expect(
       quotaRepo.update({ id: quota.id }, { used: 1_024_001 }),
     ).rejects.toThrow();
@@ -54,6 +56,7 @@ describe('Quota repository (integration)', () => {
     const userRepo = dataSource.getRepository(User);
     const quotaRepo = dataSource.getRepository(Quota);
     const user = await userRepo.save(UserBuilder.aUser().build());
+
     await quotaRepo.save(QuotaBuilder.forUser(user).build());
     await quotaRepo.save(
       QuotaBuilder.forUser(user)
@@ -67,6 +70,7 @@ describe('Quota repository (integration)', () => {
         relations: { quotas: true },
       })
     )?.quotas;
+
     expect(quotas?.length).toEqual(2);
   });
 

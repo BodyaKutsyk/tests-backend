@@ -48,20 +48,27 @@ export function evaluationPrompt(
             )
             .slice(0, 2)
             .map(({ index }) => chunks[index].text);
-    if (additionalContext && answer.sourceExcerpt)
+
+    if (additionalContext && answer.sourceExcerpt) {
       selected.unshift(answer.sourceExcerpt);
-    if (additionalContext && !answer.sourceExcerpt)
+    }
+
+    if (additionalContext && !answer.sourceExcerpt) {
       selected.unshift(
         ...ranked.slice(0, 2).map(({ index }) => chunks[index].text),
       );
+    }
+
     const excerptIds = selected.map((excerpt) => {
       if (!excerptIndexes.has(excerpt)) {
         excerptIndexes.set(excerpt, excerpts.length);
         excerpts.push(excerpt);
       }
+
       return excerptIndexes.get(excerpt)!;
     });
     const { sourceExcerpt: _sourceExcerpt, ...input } = answer;
+
     return { ...input, excerptIds };
   });
 

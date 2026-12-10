@@ -19,6 +19,7 @@ export class AuthService {
       config.get('JWT_PRIVATE_KEY'),
       config.get('JWT_PUBLIC_KEY'),
     );
+
     this.verifier = new JwtVerifier({
       key: createPublicKey(key),
       algorithms: ['ES256'],
@@ -53,30 +54,38 @@ export class AuthService {
 
   async signOut(refreshToken: string, accessToken: string) {
     let claims;
+
     try {
       claims = await this.verifier.verify(accessToken);
     } catch {
       throw new UnauthorizedException();
     }
+
     if (
       typeof claims.jti !== 'string' ||
       typeof claims.exp !== 'number' ||
       typeof claims.sid !== 'string' ||
       typeof claims.sub !== 'string' ||
       typeof refreshToken !== 'string'
-    )
+    ) {
       throw new UnauthorizedException();
+    }
+
     const { jti, exp, sid, sub } = claims;
+
     await this.store.transaction(async () => {
       const id = createHash('sha256').update(refreshToken).digest('base64url');
       const record = await this.store.getRefreshToken(id);
+
       if (
         !record ||
         record.userId !== sub ||
         record.claims?.sid !== sid ||
         (await this.store.isRefreshTokenFamilyRevoked(record.familyId))
-      )
+      ) {
         throw new UnauthorizedException();
+      }
+
       await this.store.revokeRefreshTokenFamily(record.familyId);
       await this.store.revokeAccessToken(jti, new Date(exp * 1000));
     });

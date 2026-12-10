@@ -14,12 +14,15 @@ export class DocumentsGarbageCollectorConsumer extends WorkerHost {
   ) {
     super();
   }
+
   async process(job: Job) {
     if (job.data?.demoRetry === true) {
       if (job.attemptsMade < 2) {
         throw new Error('Intentional demo failure to exercise BullMQ retry');
       }
+
       await job.updateProgress(100);
+
       return { demoRetry: 'succeeded' };
     }
 

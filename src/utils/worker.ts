@@ -13,6 +13,7 @@ export class Worker {
 
   async run(cb: () => Promise<boolean>) {
     const startOfExecution = new Date().getTime();
+
     while (true) {
       console.log(`[worker-${this.id}] attempt`);
 
@@ -24,6 +25,7 @@ export class Worker {
         break;
       }
     }
+
     this.executionTime = (new Date().getTime() - startOfExecution) / 1000;
     this.reportOperation();
 
@@ -34,6 +36,7 @@ export class Worker {
     console.log(
       `[worker-${this.id} | ${this.executionTime}s] did total operations: ${this._count}`,
     );
+
     return this;
   }
 }

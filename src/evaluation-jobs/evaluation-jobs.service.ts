@@ -16,7 +16,10 @@ export class EvaluationJobsService {
   async create(event: RabbitMQEvent, consumer: string): Promise<void> {
     await this.jobs.manager.transaction(async (manager) => {
       const entry = { messageId: event.eventId, consumer };
-      if (await this.inbox.exists(entry, manager)) return;
+
+      if (await this.inbox.exists(entry, manager)) {
+        return;
+      }
 
       await manager
         .createQueryBuilder()

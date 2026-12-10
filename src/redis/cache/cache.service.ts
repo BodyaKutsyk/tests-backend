@@ -50,6 +50,7 @@ export class RedisCacheService implements OnModuleDestroy {
 
     return result === 'OK';
   }
+
   async releaseLock(lockKey: string, token: string): Promise<boolean> {
     const luaScript = `
       if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -64,6 +65,7 @@ export class RedisCacheService implements OnModuleDestroy {
       lockKey,
       token,
     );
+
     return result === 1;
   }
 
@@ -84,6 +86,7 @@ export class RedisCacheService implements OnModuleDestroy {
       if (lockExists === 0) {
         return this.get<T>(cacheKey);
       }
+
       await asyncTimeout(RETRY_TIMEOUT);
     }
 

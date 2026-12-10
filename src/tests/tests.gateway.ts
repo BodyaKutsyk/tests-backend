@@ -24,6 +24,7 @@ export class TestsGateway
 
     if (!testJobId || !userId) {
       client.disconnect(true);
+
       return;
     }
 
@@ -34,16 +35,19 @@ export class TestsGateway
 
     if (!hasAccess) {
       client.disconnect(true);
+
       return;
     }
 
     client.join(testJobId);
   }
+
   afterInit(client: Socket) {
     this.subscription = this.events.published$.subscribe(({ id, event }) => {
       client.to(event.id).emit('test.status', { id, data: event });
     });
   }
+
   onModuleDestroy() {
     this.subscription?.unsubscribe();
   }

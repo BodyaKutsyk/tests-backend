@@ -61,6 +61,7 @@ function extractUnprocessableError(exception: UnprocessableEntityException): {
     detail: exception.message || 'Validation failed',
   };
 }
+
 function transformHttpExceptionToProblem(exception: HttpException) {
   switch (exception.getStatus()) {
     case HttpStatus.UNPROCESSABLE_ENTITY:
@@ -77,7 +78,6 @@ function transformHttpExceptionToProblem(exception: HttpException) {
           }),
       });
     case HttpStatus.NOT_FOUND:
-      console.log(exception);
       return new NotFoundProblem();
     case HttpStatus.UNAUTHORIZED:
       return new UnauthorizedProblem();
@@ -85,6 +85,7 @@ function transformHttpExceptionToProblem(exception: HttpException) {
       return new ConflictProblem();
     default:
       console.log(exception);
+
       return new Problem({
         status: exception.getStatus(),
         title: exception.name,

@@ -249,6 +249,7 @@ export async function createTestTransaction(dataSource: DataSource) {
     if (result.affected === 0) {
       throw new Error('Quota exceeded');
     }
+
     const generationJob = await generationJobRepo.save({
       user: { id: user.id },
       questionCount: questions.length,

@@ -18,7 +18,9 @@ export const Cursor = createParamDecorator(
     const request = ctx.switchToHttp().getRequest();
     const rawValue = request.query.cursor;
 
-    if (!rawValue) return undefined;
+    if (!rawValue) {
+      return undefined;
+    }
 
     const decodedString = base64Pipe.transform(rawValue);
 
@@ -27,6 +29,7 @@ export const Cursor = createParamDecorator(
       const cursorInstance = plainToInstance(CursorDto, parsedJson);
 
       const errors = await validate(cursorInstance);
+
       if (errors.length > 0) {
         throw new BadRequestException(
           errors.flatMap((err) => Object.values(err.constraints || {})),
@@ -38,6 +41,7 @@ export const Cursor = createParamDecorator(
       if (error instanceof BadRequestException) {
         throw error;
       }
+
       throw new BadRequestException('Invalid JSON structure inside cursor');
     }
   },

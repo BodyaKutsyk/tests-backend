@@ -16,6 +16,7 @@ describe('User repository (integration)', () => {
 
   test('Sends response', async () => {
     const result = await client.query('SELECT 1');
+
     expect(result.rows[0]).toEqual({ '?column?': 1 });
   });
 

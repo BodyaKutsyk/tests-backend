@@ -16,6 +16,7 @@ export class DoclingService {
     const port = configService.get('DOCLING_PORT');
     const host = configService.get('DOCLING_HOST');
     const apiKey = configService.get('DOCLING_API_KEY');
+
     this.client = new DoclingClient({
       baseUrl: `http://${host}:${port}`,
       apiKey,
@@ -29,6 +30,7 @@ export class DoclingService {
     if (extension === '.txt' || extension === '.md') {
       return readPlainTextMarkdown(filePath);
     }
+
     const options: ConvertDocumentsOptions = {
       to_formats: ['md'],
       image_export_mode: 'placeholder',
@@ -47,13 +49,17 @@ export class DoclingService {
       '.bmp',
       '.webp',
     ].includes(extension);
+
     if (!markdown.trim() && canUseOcr) {
       markdown = await this.convert(filePath, { ...options, do_ocr: true });
     }
+
     if (!markdown.trim()) {
       throw new Error(`Docling did not extract text from ${filePath}`);
     }
+
     this.logger.log(`Parsed ${filePath} in ${Date.now() - start} ms`);
+
     return markdown;
   }
 
@@ -65,7 +71,9 @@ export class DoclingService {
       options,
       target: { kind: 'inbody' },
     });
+
     await job.wait();
+
     return toMarkdown(await this.client.getResult(job.taskId));
   }
 }

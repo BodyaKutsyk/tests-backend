@@ -17,6 +17,7 @@ export class OutboxService {
     @InjectRepository(Outbox)
     private readonly outboxRepository: Repository<Outbox>,
   ) {}
+
   async save<T extends object>(
     data: OutboxSavePayload<T>,
     manager: EntityManager,

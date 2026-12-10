@@ -17,6 +17,7 @@ export class DocumentParserService {
     private readonly doclingService: DoclingService,
     private readonly storageService: StorageService,
   ) {}
+
   async parseAndSave(id: string, manager: EntityManager): Promise<void> {
     const document = await manager
       .createQueryBuilder(Document, 'document')
@@ -37,6 +38,7 @@ export class DocumentParserService {
       : await this.doclingService.parse(
           join('uploads', userId, document.storageKey),
         );
+
     await manager
       .createQueryBuilder(DocumentContents, 'document_contents')
       .insert()
@@ -48,9 +50,12 @@ export class DocumentParserService {
 
   private async parseStoredDocument(key: string): Promise<string> {
     const directory = await mkdtemp(join(tmpdir(), 'document-parser-'));
+
     try {
       const filePath = join(directory, basename(key));
+
       await writeFile(filePath, await this.storageService.getObject(key));
+
       return await this.doclingService.parse(filePath);
     } finally {
       await rm(directory, { recursive: true, force: true });

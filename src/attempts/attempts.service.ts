@@ -112,11 +112,13 @@ export class AttemptsService {
         if (attemptResponses.openEnded.length > 0) {
           await this.attemptsPublisher.queue(attempt.id, manager);
         }
+
         return attempt;
       },
     );
 
     const pending = attemptResponses.openEnded.length > 0;
+
     return {
       attemptId: attempt.id,
       status: pending ? 'pending' : 'done',
@@ -134,7 +136,9 @@ export class AttemptsService {
       },
     });
 
-    if (!attempt) throw new NotFoundProblem({ detail: 'Attempt not found' });
+    if (!attempt) {
+      throw new NotFoundProblem({ detail: 'Attempt not found' });
+    }
 
     const hasOpenAnswers = attempt.responses.some(
       (response) => response.question.questionType === QuestionType.OpenEnded,

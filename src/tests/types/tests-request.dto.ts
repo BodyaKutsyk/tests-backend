@@ -63,11 +63,13 @@ export class SubmitTestAttemptDto {
   @ValidateNested({ each: true })
   @Transform(({ value }) => {
     const map = new Map<string, AnswerValueDto>();
+
     if (value && typeof value === 'object') {
       for (const [key, val] of Object.entries(value)) {
         map.set(key, plainToInstance(AnswerValueDto, val));
       }
     }
+
     return map;
   })
   answers: Map<string, AnswerValueDto>;

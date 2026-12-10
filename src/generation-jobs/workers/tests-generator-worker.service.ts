@@ -62,6 +62,7 @@ export class TestsGeneratorWorkerService {
       if (!content.length) {
         throw new Error(`No document content for generation job ${jobId}`);
       }
+
       this.logger.debug(`Sending prompt for generation job ${jobId}`);
 
       const questions = await this.sendGenerateReq(
@@ -71,12 +72,15 @@ export class TestsGeneratorWorkerService {
         checkpoint,
         saveProgress,
       );
+
       this.logger.debug(`AI response received for job ${jobId}`);
+
       return questions;
     } catch (e) {
       if (!(e instanceof DocumentNotReadyError)) {
         this.logger.error(`AI generation failed for job ${jobId}`, e);
       }
+
       throw e;
     }
   }
@@ -98,7 +102,9 @@ export class TestsGeneratorWorkerService {
   ) {
     const chunks = splitContent(content);
 
-    if (!chunks.length) throw new Error('Document content is empty');
+    if (!chunks.length) {
+      throw new Error('Document content is empty');
+    }
 
     let batchIndex = checkpoint.attempts;
     const questions = [...checkpoint.questions];
@@ -138,6 +144,7 @@ export class TestsGeneratorWorkerService {
         );
         break;
       }
+
       const count = Math.min(batchSize, questionCount - questions.length);
       const attempt = batchIndex++;
       const chunkIndex = selectChunkIndex(
@@ -155,10 +162,12 @@ export class TestsGeneratorWorkerService {
             question.text.slice(0, config.recentQuestionLength),
           ),
       );
+
       this.logger.debug(
         `Requesting question ${questions.length + 1}/${questionCount} from excerpt ${chunkIndex + 1}/${chunks.length} (attempt ${attempt + 1})`,
       );
       let result;
+
       try {
         result = await this.ai.generateObject({
           model: config.model,
@@ -173,16 +182,20 @@ export class TestsGeneratorWorkerService {
           ...prompt,
         });
       } catch (error) {
-        if (!questions.length) throw error;
+        if (!questions.length) {
+          throw error;
+        }
         this.logger.warn(
           `Generation failed after ${questions.length} questions; returning partial result`,
           error,
         );
         break;
       }
+
       const { object, usage } = result;
 
       const previousCount = questions.length;
+
       this.collectQuestions(
         object.questions,
         questionType,
@@ -212,6 +225,7 @@ export class TestsGeneratorWorkerService {
         `Generated ${questions.length}/${questionCount} questions after ${batchIndex} attempts`,
       );
     }
+
     return questions;
   }
 
@@ -233,23 +247,28 @@ export class TestsGeneratorWorkerService {
           (option) => option.trim().length > config.optionLength,
         );
       const wrongScript = texts.some((text) => hasWrongScript(text, script));
+
       if (exceedsLimit || wrongScript) {
         this.logger.warn(
           `Skipping question: ${exceedsLimit ? 'length limit exceeded' : 'language script differs from document'}`,
         );
         continue;
       }
+
       const normalizedText = normalizeText(question.text);
+
       if (seenQuestions.has(normalizedText)) {
         this.logger.warn(
           `Skipping duplicate generated question: ${question.text}`,
         );
         continue;
       }
+
       if ('correctOptionIndex' in question) {
         const { correctOptionIndex, options, ...data } = question;
         const normalizedOptions = options.map(normalizeText);
         const optionSet = JSON.stringify([...normalizedOptions].sort());
+
         if (
           normalizedOptions.some((option) => !option) ||
           new Set(normalizedOptions).size !== options.length ||
@@ -260,19 +279,23 @@ export class TestsGeneratorWorkerService {
           );
           continue;
         }
+
         seenOptionSets.add(optionSet);
         seenQuestions.add(normalizedText);
         const shuffledOptions = options.map((text, index) => ({
           text,
           isCorrect: index === correctOptionIndex,
         }));
+
         for (let index = shuffledOptions.length - 1; index > 0; index--) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
+
           [shuffledOptions[index], shuffledOptions[swapIndex]] = [
             shuffledOptions[swapIndex],
             shuffledOptions[index],
           ];
         }
+
         questions.push({
           ...data,
           type: questionType,
@@ -302,10 +325,14 @@ export class TestsGeneratorWorkerService {
       .orderBy('document.createdAt', 'ASC')
       .getRawMany<{ markdown: string | null }>();
 
-    if (!rows.length)
+    if (!rows.length) {
       throw new Error(`No documents found for generation job ${jobId}`);
-    if (rows.some((row) => row.markdown === null))
+    }
+
+    if (rows.some((row) => row.markdown === null)) {
       throw new DocumentNotReadyError(jobId);
+    }
+
     return rows.map((row) => row.markdown).join('\n\n');
   }
 }

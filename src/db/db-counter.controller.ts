@@ -14,15 +14,18 @@ export class DbCounterController {
 
   private get logger() {
     const logger = this.dataSource.logger;
+
     if (!(logger instanceof QueryLogger)) {
       throw new InternalServerErrorException('QueryLogger is disabled');
     }
+
     return logger;
   }
 
   @Post('reset')
   reset() {
     this.logger.resetCount();
+
     return { reset: true };
   }
 

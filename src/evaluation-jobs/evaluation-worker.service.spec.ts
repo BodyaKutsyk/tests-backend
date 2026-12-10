@@ -60,11 +60,22 @@ describe('EvaluationWorkerService', () => {
       };
       const manager = {
         getRepository(entity: unknown) {
-          if (entity === Attempt) return { findOneOrFail: async () => attempt };
-          if (entity === DocumentContents)
+          if (entity === Attempt) {
+            return { findOneOrFail: async () => attempt };
+          }
+
+          if (entity === DocumentContents) {
             return { createQueryBuilder: () => documentQuery };
-          if (entity === Question) return { find: async () => [] };
-          if (entity === Evaluation) return { find: async () => saved };
+          }
+
+          if (entity === Question) {
+            return { find: async () => [] };
+          }
+
+          if (entity === Evaluation) {
+            return { find: async () => saved };
+          }
+
           return { update: async () => ({ affected: 1 }) };
         },
         create(_entity: unknown, value: unknown) {
@@ -83,6 +94,7 @@ describe('EvaluationWorkerService', () => {
         async increment() {},
         async update(entity: unknown, criteria: unknown, value: unknown) {
           updates.push({ entity, criteria, value });
+
           return { affected: 1 };
         },
         async transaction(callback: (manager: unknown) => Promise<void>) {
@@ -94,6 +106,7 @@ describe('EvaluationWorkerService', () => {
       const ai = {
         generateObject: jest.fn(async (request: { prompt: string }) => {
           const isRetry = calls++ > 0;
+
           return {
             object: {
               results: (
@@ -117,6 +130,7 @@ describe('EvaluationWorkerService', () => {
         ai as unknown as AiService,
         { isLocal: () => isLocal } as LlmService,
       );
+
       await worker['evaluate'](
         { id: 'job', attempt: { id: 'attempt' } } as EvaluationJob,
         'token',
@@ -175,7 +189,7 @@ describe('EvaluationWorkerService', () => {
       };
       const manager = {
         getRepository(entity: unknown) {
-          if (entity === Attempt)
+          if (entity === Attempt) {
             return {
               findOneOrFail: async () => ({
                 id: 'attempt',
@@ -183,10 +197,20 @@ describe('EvaluationWorkerService', () => {
                 responses: [response],
               }),
             };
-          if (entity === DocumentContents)
+          }
+
+          if (entity === DocumentContents) {
             return { createQueryBuilder: () => query };
-          if (entity === Question) return { find: async () => [] };
-          if (entity === Evaluation) return { find: async () => saved };
+          }
+
+          if (entity === Question) {
+            return { find: async () => [] };
+          }
+
+          if (entity === Evaluation) {
+            return { find: async () => saved };
+          }
+
           return { update };
         },
         create(_entity: unknown, value: unknown) {
@@ -206,7 +230,10 @@ describe('EvaluationWorkerService', () => {
       };
       const ai = {
         generateObject: async () => {
-          if (reason === 'unavailable') throw new Error('AI unavailable');
+          if (reason === 'unavailable') {
+            throw new Error('AI unavailable');
+          }
+
           return {
             object: {
               results: [
@@ -279,6 +306,7 @@ describe('EvaluationWorkerService', () => {
       {} as AiService,
       { isLocal: () => true } as LlmService,
     );
+
     jest
       .spyOn(worker as never, 'evaluate')
       .mockRejectedValue(new Error('AI unavailable') as never);

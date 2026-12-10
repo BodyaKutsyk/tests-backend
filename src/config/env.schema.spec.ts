@@ -11,6 +11,7 @@ describe('LLM configuration', () => {
 
   it('uses Ollama by default', () => {
     const { LLM_PROVIDER: _provider, ...withoutProvider } = config;
+
     expect(envSchema.parse(withoutProvider).LLM_PROVIDER).toBe('ollama');
   });
 
@@ -22,6 +23,7 @@ describe('LLM configuration', () => {
       ...withoutOllama
     } = config;
     const openai = { ...withoutOllama, LLM_PROVIDER: 'openai' };
+
     expect(envSchema.safeParse(openai).success).toBe(false);
     expect(
       envSchema.parse({ ...openai, OPENAI_API_KEY: 'test-key' }).LLM_PROVIDER,

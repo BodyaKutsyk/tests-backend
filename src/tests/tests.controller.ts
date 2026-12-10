@@ -48,7 +48,10 @@ export class TestsController {
     @Headers('skip-publish') skipPublish?: string,
   ): Promise<CreateTestResponseDto> {
     const operation = operations.get(idempotencyKey);
-    if (operation) return operation;
+
+    if (operation) {
+      return operation;
+    }
     const userId = req.user.id;
 
     const job = await this.testsService.create(
@@ -56,8 +59,10 @@ export class TestsController {
       userId,
       skipPublish === 'true',
     );
+
     operations.set(idempotencyKey, job);
     res.setHeader('Location', `/generation-jobs/${job.id}`);
+
     return job;
   }
 
@@ -74,12 +79,14 @@ export class TestsController {
     @Req() req: AuthenticatedRequest,
   ): Promise<Observable<MessageEvent>> {
     await this.generationJobsService.getStatus(id, req.user.id);
+
     return this.generationJobEventService.stream(id, req.user.id);
   }
 
   @Get()
   getAll(@Req() request: AuthenticatedRequest) {
     const userId = request.user.id;
+
     return this.testsService.getAllByUserId(userId);
   }
 
@@ -128,6 +135,7 @@ export class TestsController {
     @Body() answers: SubmitTestAttemptDto,
   ): Promise<EvaluateTestResponse> {
     const userId = request.user.id;
+
     return this.testsService.attempt(testId, userId, answers);
   }
 }

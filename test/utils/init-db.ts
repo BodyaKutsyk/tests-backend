@@ -17,6 +17,7 @@ export async function initializeTestDatabase() {
     password: container.getPassword(),
     namingStrategy: new SnakeNamingStrategy(),
   });
+
   await dataSource.initialize();
   const client: Client = await dataSource.createQueryRunner().connect();
 
