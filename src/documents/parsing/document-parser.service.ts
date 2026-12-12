@@ -1,62 +1,149 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EntityManager, Repository } from 'typeorm';
+import {
+  DoclingResultExpiredError,
+  DoclingTaskNotFoundError,
+} from '@docling/docling-client';
+import { EntityManager } from 'typeorm';
 import { DoclingService } from '../../docling/docling.service.js';
+import { readPlainTextMarkdown } from '../../docling/utils/mapper.js';
 import { DocumentContents } from '../../entities/document-contents.js';
 import { Document } from '../../entities/document.js';
 import { StorageService } from '../../storage/storage.service.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
+import { parsePdf } from './pdf-parser.js';
 
 const PARSER_VERSION = 1;
 
 @Injectable()
 export class DocumentParserService {
-  private logger = new Logger(this.constructor.name);
+  private readonly logger = new Logger(this.constructor.name);
+
   constructor(
     private readonly doclingService: DoclingService,
     private readonly storageService: StorageService,
   ) {}
 
-  async parseAndSave(id: string, manager: EntityManager): Promise<void> {
-    const document = await manager
-      .createQueryBuilder(Document, 'document')
-      .setOnLocked('skip_locked')
-      .where({ id })
-      .leftJoin('document.user', 'user')
-      .addSelect('user.id')
-      .getOne();
+  async parseAndSave(id: string, manager: EntityManager): Promise<boolean> {
+    const document = await manager.getRepository(Document).findOne({
+      where: { id },
+      relations: { user: true },
+      lock: { mode: 'pessimistic_write', tables: ['documents'] },
+    });
 
     if (!document) {
-      throw new Error('Document doesnt exist');
+      throw new Error(`Document ${id} does not exist`);
     }
 
-    const userId = document.user.id;
+    if (await manager.getRepository(DocumentContents).existsBy({ id })) {
+      return true;
+    }
 
-    const markdown = document.storageKey.startsWith(`uploads/${userId}/`)
-      ? await this.parseStoredDocument(document.storageKey)
-      : await this.doclingService.parse(
-          join('uploads', userId, document.storageKey),
+    const extension = extname(document.name).toLowerCase();
+
+    if (extension === '.txt' || extension === '.md') {
+      const markdown = await this.withFile(document, readPlainTextMarkdown);
+
+      await this.saveContent(id, markdown, manager);
+
+      return true;
+    }
+
+    if (
+      extension === '.pdf' &&
+      !document.parsingTaskId &&
+      !document.parsingOcr
+    ) {
+      const markdown = await this.withFile(document, parsePdf);
+
+      await this.saveContent(id, markdown, manager);
+      await manager.update(Document, id, { parsingError: null });
+
+      return true;
+    }
+
+    if (!document.parsingTaskId) {
+      const taskId = await this.withFile(document, (path) =>
+        this.doclingService.submit(path, document.parsingOcr),
+      );
+
+      await manager.update(Document, id, {
+        parsingTaskId: taskId,
+        parsingError: null,
+      });
+      this.logger.log(`Started Docling task ${taskId} for document ${id}`);
+
+      return false;
+    }
+
+    let markdown: string | null;
+
+    try {
+      markdown = await this.doclingService.poll(document.parsingTaskId);
+    } catch (error) {
+      if (
+        error instanceof DoclingTaskNotFoundError ||
+        error instanceof DoclingResultExpiredError
+      ) {
+        await manager.update(Document, id, { parsingTaskId: null });
+        this.logger.warn(
+          `Docling task ${document.parsingTaskId} disappeared; scheduling a new task`,
         );
 
-    await manager
-      .createQueryBuilder(DocumentContents, 'document_contents')
-      .insert()
-      .into('document_contents')
-      .values({ id: document.id, version: PARSER_VERSION, markdown })
-      .execute();
-    this.logger.log('Successfully parsed and saved results');
+        return false;
+      }
+
+      throw error;
+    }
+
+    if (markdown === null) {
+      return false;
+    }
+
+    if (!markdown.trim()) {
+      throw new Error(`Docling did not extract text from document ${id}`);
+    }
+
+    await this.saveContent(id, markdown, manager);
+    await manager.update(Document, id, {
+      parsingTaskId: null,
+      parsingError: null,
+    });
+    this.logger.log(`Successfully parsed document ${id}`);
+
+    return true;
   }
 
-  private async parseStoredDocument(key: string): Promise<string> {
+  private async saveContent(
+    id: string,
+    markdown: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager
+      .getRepository(DocumentContents)
+      .insert({ id, version: PARSER_VERSION, markdown });
+  }
+
+  private async withFile<T>(
+    document: Document,
+    process: (path: string) => Promise<T>,
+  ): Promise<T> {
+    if (!document.storageKey.startsWith(`uploads/${document.user.id}/`)) {
+      return process(join('uploads', document.user.id, document.storageKey));
+    }
+
     const directory = await mkdtemp(join(tmpdir(), 'document-parser-'));
 
     try {
-      const filePath = join(directory, basename(key));
+      const path = join(directory, basename(document.storageKey));
 
-      await writeFile(filePath, await this.storageService.getObject(key));
+      await writeFile(
+        path,
+        await this.storageService.getObject(document.storageKey),
+      );
 
-      return await this.doclingService.parse(filePath);
+      return await process(path);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

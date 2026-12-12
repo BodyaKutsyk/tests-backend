@@ -16,7 +16,7 @@ export function toMarkdown(response: InBodyConversionResponse): string {
     throw new Error('Docling returned a non-document result');
   }
 
-  if (!['success', 'partial_success'].includes(response.status)) {
+  if (response.status !== 'success') {
     throw new Error(
       `Docling conversion failed: ${response.errors.map((error) => error.error_message).join('; ')}`,
     );

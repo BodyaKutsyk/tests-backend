@@ -1,9 +1,12 @@
 # Test generator
+
 ## About
+
 Test Generator is an educational AI-powered platform designed to help students study more efficiently by automatically generating tests from uploaded learning materials.
 Users can upload .md or .txt documents and generate tests based on their content. Before generation, users can configure the number of questions and choose between open-ended and multiple-choice questions.
 
 User stories:
+
 - As a **student** I can upload .md or .txt files and receive tests for education.
 - As a **student** I can configure test to set up how many questions I want to get
 - As a **student** I can configure test to get an open-ended or multiple-choice type of answers
@@ -20,7 +23,7 @@ OPENAI_API_KEY=your-api-key
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-Restart the API after changing the settings. Switch back with `LLM_PROVIDER=ollama` and configure `OLLAMA_HOST`, `OLLAMA_PORT`, and `OLLAMA_MODEL`. OpenAI receives the document excerpts, questions, and answers needed for the requests. The current Docker Compose configuration still starts Ollama and waits for its model pull even when OpenAI is selected.
+Restart the API after changing the settings. Switch back with `LLM_PROVIDER=ollama` and configure `OLLAMA_HOST`, `OLLAMA_PORT`, and `OLLAMA_MODEL`. OpenAI receives the document excerpts, questions, and answers needed for the requests. The `docker:start:dev` and `docker:start:prod` commands start Ollama and wait for its model only when `LLM_PROVIDER=ollama`. When using Docker Compose directly, add `--profile ollama` to start the local model; omit it for OpenAI.
 
 ## Production image and security
 
@@ -78,152 +81,156 @@ The default image is `api_image:build-secret-demo` and the default threshold is 
 
 Represents a registered platform user.
 
-* `id: uuid`
-* `email: string`
-* `passwordHash: string`
-* `firstName: string`
-* `lastName: string`
-* `createdAt: date`
-* `updatedAt: date`
-* `deletedAt: date | null`
+- `id: uuid`
+- `email: string`
+- `passwordHash: string`
+- `firstName: string`
+- `lastName: string`
+- `createdAt: date`
+- `updatedAt: date`
+- `deletedAt: date | null`
 
 ### Document
 
 Represents a file uploaded by a user and used as source material for test generation.
 
-* `id: uuid`
-* `storageKey: string`
-* `name: string`
-* `mimeType: string`
-* `size: number`
-* `userId: uuid`
-* `createdAt: date`
-* `updatedAt: date`
-* `deletedAt: date | null`
+- `id: uuid`
+- `storageKey: string`
+- `name: string`
+- `mimeType: string`
+- `size: number`
+- `userId: uuid`
+- `createdAt: date`
+- `updatedAt: date`
+- `deletedAt: date | null`
 
 ### Test
 
 Represents a generated test based on one or more source documents.
 
-* `id: uuid`
-* `name: string`
-* `userId: uuid`
-* `documentIds: uuid[]`
-* `createdAt: date`
-* `updatedAt: date`
-* `deletedAt: date | null`
+- `id: uuid`
+- `name: string`
+- `userId: uuid`
+- `documentIds: uuid[]`
+- `createdAt: date`
+- `updatedAt: date`
+- `deletedAt: date | null`
 
 ### Question
 
 Represents a question within a test.
 
-* `id: uuid`
-* `testId: uuid`
-* `type: "open-ended" | "multiple-choice"`
-* `value: string`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `testId: uuid`
+- `type: "open-ended" | "multiple-choice"`
+- `value: string`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### AnswerOption
 
 Represents an available answer option for a multiple-choice question.
 
-* `id: uuid`
-* `questionId: uuid`
-* `value: string`
-* `isCorrect: boolean`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `questionId: uuid`
+- `value: string`
+- `isCorrect: boolean`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### GenerationJob
 
 Represents the asynchronous process of generating a test from one or more documents.
 
-* `id: uuid`
-* `documentIds: uuid[]`
-* `testId: uuid | null`
-* `userId: uuid`
-* `questionType: "open-ended" | "multiple-choice"`
-* `questionCount: number`
-* `status: "queued" | "parsing" | "generating" | "done" | "failed"`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `documentIds: uuid[]`
+- `testId: uuid | null`
+- `userId: uuid`
+- `questionType: "open-ended" | "multiple-choice"`
+- `questionCount: number`
+- `status: "queued" | "parsing" | "generating" | "done" | "failed"`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### Attempt
 
 Represents a user's attempt to complete a test.
 
-* `id: uuid`
-* `testId: uuid`
-* `userId: uuid`
-* `score: number`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `testId: uuid`
+- `userId: uuid`
+- `score: number`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### Response
 
 Represents a user's answer to a question within a test attempt.
 
-* `id: uuid`
-* `questionId: uuid`
-* `attemptId: uuid`
-* `answerOptionId: uuid | null`
-* `value: string | null`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `questionId: uuid`
+- `attemptId: uuid`
+- `answerOptionId: uuid | null`
+- `value: string | null`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### EvaluationJob
 
 Represents the asynchronous process of evaluating responses from a test attempt.
 
-* `id: uuid`
-* `attemptId: uuid`
-* `status: "queued" | "evaluating" | "done" | "failed"`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `attemptId: uuid`
+- `status: "queued" | "evaluating" | "done" | "failed"`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### Evaluation
 
 Represents the evaluation result for a submitted response.
 
-* `id: uuid`
-* `responseId: uuid`
-* `evaluationJobId: uuid`
-* `isCorrect: boolean`
-* `explanation: string | null`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `responseId: uuid`
+- `evaluationJobId: uuid`
+- `isCorrect: boolean`
+- `explanation: string | null`
+- `createdAt: date`
+- `updatedAt: date`
 
 ### Quota
 
 Represents a resource usage limit assigned to a user.
 
-* `id: uuid`
-* `userId: uuid`
-* `type: "storage" | "generation"`
-* `maxLimit: number`
-* `used: number`
-* `createdAt: date`
-* `updatedAt: date`
+- `id: uuid`
+- `userId: uuid`
+- `type: "storage" | "generation"`
+- `maxLimit: number`
+- `used: number`
+- `createdAt: date`
+- `updatedAt: date`
 
 For `generation` quotas, `maxLimit` and `used` represent generation count. For `storage` quotas, they represent storage usage in bytes.
 
-
 ## Architecture decisions
-## Trade-offs
-1. The current implementation of the test generator doesn’t support PDF, images and other file types due to its complexity
-2. 
 
+## Trade-offs
+
+1. The current implementation of the test generator doesn’t support PDF, images and other file types due to its complexity
+2.
 
 ## Installation
+
 Before starting the project, install the dependencies:
 
 `pnpm install`
 
 ### OPENAPI
+
 If you made some changes in the `openapi/openapi.yaml` update docs HTML file via `pnpm openapi:build`.
 For validating `openapi.yml` use `pnpm openapi:lint` based on `redocly/cli`
+
 ### Testing
+
 The project uses Jest. Run `pnpm test` for unit tests, `pnpm test:integration` for repository tests, and `pnpm test:e2e` for HTTP tests. Integration, e2e, and provider tests use disposable PostgreSQL containers through Testcontainers. Each run gets a clean database that is discarded afterward, which prevents tests from changing development data and reduces failures caused by shared or stale state. Pact provider verification uses the same disposable-database approach, while the Pact Broker runs separately with persistent storage so published contracts and verification results remain available between test runs.
 
 ### Pact contract tests
@@ -256,10 +263,10 @@ For each command, a successful result reports that the participant version is sa
 
 In [GitHub Actions run](https://github.com/BodyaKutsyk/tests-backend/actions/runs/40947017588/job/123704943241?pr=11), both deployability checks passed:
 
-| Participant checked | Version | Contract partner | Partner version | Result |
-| --- | --- | --- | --- | --- |
-| `frontend` (consumer) | `0.1` | `tests-api` | `0.1` | Safe to deploy |
-| `tests-api` (provider) | `0.1` | `frontend` | `0.1` | Safe to deploy |
+| Participant checked    | Version | Contract partner | Partner version | Result         |
+| ---------------------- | ------- | ---------------- | --------------- | -------------- |
+| `frontend` (consumer)  | `0.1`   | `tests-api`      | `0.1`           | Safe to deploy |
+| `tests-api` (provider) | `0.1`   | `frontend`       | `0.1`           | Safe to deploy |
 
 The broker reported that all required verification results were published and successful. It also warned that no deployment environment was specified, so the result is not environment-specific.
 
@@ -269,39 +276,39 @@ The broker reported that all required verification results were published and su
 
 ### Environment variables
 
+| Key                       | Description                                                                |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `API_PORT`                | Host port mapped to the backend API.                                       |
+| `POSTGRES_DB`             | Name of the PostgreSQL database.                                           |
+| `POSTGRES_USER`           | PostgreSQL application user used by the backend.                           |
+| `POSTGRES_USER_PASSWORD`  | Initial password for the PostgreSQL application user.                      |
+| `POSTGRES_ADMIN`          | PostgreSQL administrator username.                                         |
+| `POSTGRES_ADMIN_PASSWORD` | Password for the PostgreSQL administrator.                                 |
+| `POSTGRES_PASSWORD_FILE`  | Path to the file containing the current rotated application user password. |
+| `POSTGRES_PORT`           | Connection port to PostgreSQL.                                             |
+| `POSTGRES_HOST`           | Host of the PostgreSQL server.                                             |
+| `PACT_BROKER_DB_NAME`     | Name of the Pact Broker PostgreSQL database.                               |
+| `PACT_BROKER_DB_USER`     | PostgreSQL username for the Pact Broker                                    |
+| `PACT_BROKER_DB_PASSWORD` | PostgreSQL password for the Pact Broker                                    |
+| `PACT_BROKER_PORT`        | Port exposed by the Pact Broker service                                    |
+| `RABBITMQ_USER`           | Username used to authenticate with RabbitMQ                                |
+| `RABBITMQ_PASSWORD`       | Password used to authenticate with RabbitMQ                                |
+| `RABBITMQ_PORT`           | Port used to connect to the RabbitMQ                                       |
+| `RABBITMQ_HOST`           | Host used to connect to the RabbitMQ                                       |
+| `REDIS_QUEUE_HOST`        | Host used to connect to the Redis Queue                                    |
+| `REDIS_QUEUE_PORT`        | Port used to connect to the Redis Queue                                    |
+| `REDIS_CACHE_HOST`        | Host used to connect to the Redis Cache                                    |
+| `REDIS_CACHE_PORT`        | Port used to connect to the Redis Cache                                    |
+| `REDIS_PASSWORD`          | Password for the Redis                                                     |
+| `JWT_PUBLIC_KEY`          | Secret used to verify and validate JWT                                     |
+| `JWT_PRIVATE_KEY`         | Secret used to create and sign JWT                                         |
+| `DOCLING_API_KEY`         | Docling API secret key                                                     |
+| `DOCLING_PORT`            | Port used to connect to the Docling                                        |
+| `DOCLING_HOST`            | Host used to connect to the Docling                                        |
+| `OLLAMA_MODEL`            | AI model used in Ollama                                                    |
+| `OLLAMA_PORT`             | Port used to connect to the Ollama                                         |
+| `OLLAMA_HOST`             | Host used to connect to the Ollama                                         |
 
-| Key                       | Description                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| `API_PORT`                | Host port mapped to the backend API.                                             |
-| `POSTGRES_DB`             | Name of the PostgreSQL database.                                                 |
-| `POSTGRES_USER`           | PostgreSQL application user used by the backend.                                 |
-| `POSTGRES_USER_PASSWORD`  | Initial password for the PostgreSQL application user.                            |
-| `POSTGRES_ADMIN`          | PostgreSQL administrator username.                                               |
-| `POSTGRES_ADMIN_PASSWORD` | Password for the PostgreSQL administrator.                                       |
-| `POSTGRES_PASSWORD_FILE`  | Path to the file containing the current rotated application user password.       |
-| `POSTGRES_PORT`           | Connection port to PostgreSQL.                                                   |
-| `POSTGRES_HOST`           | Host of the PostgreSQL server.                                                   |
-| `PACT_BROKER_DB_NAME`     | Name of the Pact Broker PostgreSQL database.                                     |
-| `PACT_BROKER_DB_USER`     | PostgreSQL username for the Pact Broker                                          |
-| `PACT_BROKER_DB_PASSWORD` | PostgreSQL password for the Pact Broker                                          |
-| `PACT_BROKER_PORT`        | Port exposed by the Pact Broker service                                          |
-| `RABBITMQ_USER`           | Username used to authenticate with RabbitMQ                                      |
-| `RABBITMQ_PASSWORD`       | Password used to authenticate with RabbitMQ                                      |
-| `RABBITMQ_PORT`           | Port used to connect to the RabbitMQ                                             |
-| `RABBITMQ_HOST`           | Host used to connect to the RabbitMQ                                             |
-| `REDIS_QUEUE_HOST`        | Host used to connect to the Redis Queue                                          |
-| `REDIS_QUEUE_PORT`        | Port used to connect to the Redis Queue                                          |
-| `REDIS_CACHE_HOST`        | Host used to connect to the Redis Cache                                          |
-| `REDIS_CACHE_PORT`        | Port used to connect to the Redis Cache                                          |
-| `REDIS_PASSWORD`          | Password for the Redis                                                           | 
-| `JWT_PUBLIC_KEY`          | Secret used to verify and validate JWT                                           |
-| `JWT_PRIVATE_KEY`         | Secret used to create and sign JWT                                               |
-| `DOCLING_API_KEY`         | Docling API secret key                                                           |
-| `DOCLING_PORT`            | Port used to connect to the Docling                                              |
-| `DOCLING_HOST`            | Host used to connect to the Docling                                              |
-| `OLLAMA_MODEL`            | AI model used in Ollama                                                          |
-| `OLLAMA_PORT`             | Port used to connect to the Ollama                                               |
-| `OLLAMA_HOST`             | Host used to connect to the Ollama                                               |
 ### How to start
 
 1. Create an `.env.infisical` file base on `.env.infisical.example`
@@ -329,13 +336,18 @@ The broker reported that all required verification results were published and su
 Before rotating the database password, make sure the database container is running and healthy.
 
 Run:
+
 ```bash
 bash rotate.sh
 ```
+
 The script generates a new database password and applies the required changes.
+
 ### How to apply database indexes
+
 Run to apply optimization indexes:
-``` bash 
+
+```bash
 docker exec -i postgres psql -U ${POSTGRES_ADMIN} ${POSTGRES_DB} < db/indexes.sql
 ```
 
@@ -345,11 +357,11 @@ The generation job and its outbox event are created in the same transaction. The
 
 Results from the demo runs:
 
-| Demo | Observed values |
-| --- | --- |
-| `demo:outbox` | `requests=2`, `orders=1`, `outbox=1`, `published=1`, `deliveries=1`, `effect=1`, `processed=1` |
-| `demo:crash-write` | `write-failed=1`, `orders=0`, `outbox=0`, `published=0`, `deliveries=0`, `effect=0` |
-| `demo:crash-relay` | `published=1`, `deliveries=2`, `applied=1`, `effect=1`, `processed=1` |
+| Demo               | Observed values                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `demo:outbox`      | `requests=2`, `orders=1`, `outbox=1`, `published=1`, `deliveries=1`, `effect=1`, `processed=1` |
+| `demo:crash-write` | `write-failed=1`, `orders=0`, `outbox=0`, `published=0`, `deliveries=0`, `effect=0`            |
+| `demo:crash-relay` | `published=1`, `deliveries=2`, `applied=1`, `effect=1`, `processed=1`                          |
 
 In these demos, `orders` counts generation jobs. `processed` counts inbox records, and the effect is measured by the job's state transition. In `crash-relay`, the first `published_at` update is deliberately skipped after publication, causing the relay to publish the event again.
 
@@ -464,6 +476,7 @@ SKIP_VAULT=1 pnpm infisical bash -c '
 Pass a sample size to compare query counts for different N values, for example `pnpm demo:nplus1 200`. The default is 50.
 
 #### Results of n+1
+
 ```
 Selecting up to 50 tests and users.
 Before fix: 51 queries
@@ -477,6 +490,7 @@ The project uses `Repository` for simple CRUD operations because it provides a s
 `QueryBuilder` is used for more complex queries involving `ORDER BY`, `GROUP BY`, and `JOIN` clauses, primarily for generating reports.
 
 ### Synchronize
+
 The `synchronize` option in `DataSource` is disabled because the project uses migrations.
 
 ### `onDelete` in Entities
@@ -490,9 +504,11 @@ The application uses `RESTRICT` for relations referencing the `User` entity to p
 ### Concurrency
 
 #### 1. Atomic UPDATE vs Race Conditions (`pnpm demo:race`)
+
 An atomic `UPDATE` with a conditional clause (`WHERE "used" + :amount <= "max_limit"`) was chosen to manage quota usage. This approach avoids unnecessary explicit row locking while preventing race conditions.
 
 When running 50 concurrent transactions attempting to consume storage quota (max limit allows only 10 increments of 1024 bytes):
+
 - **Attempts:** 50
 - **Successful:** 10 (10 out of 50 succeeded)
 - **Failed:** 40 (rejected due to quota limit)
@@ -510,9 +526,11 @@ Race condition invariant passed
 ```
 
 #### 2. Job Queue with `SKIP LOCKED` (`pnpm demo:workers`)
+
 To process queued generation jobs concurrently without collisions, workers use `SELECT ... FOR UPDATE SKIP LOCKED`. This allows each worker to pick up the next available job immediately without waiting on locks held by other workers.
 
 Benchmark results processing a queue of 100 jobs (with 250ms processing time per job):
+
 - **1 worker (sequential):** ~27.5 s
 - **3 workers (concurrent with `SKIP LOCKED`):** **9.69 s**
 - **Processed more than once:** 0 (no duplicate processing)
@@ -523,9 +541,11 @@ Processed more than once: 0
 ```
 
 #### 3. Transaction Retry on Serialization Failure / Deadlock (`pnpm demo:retry`)
+
 The retry mechanism handles two transient PostgreSQL error codes: `40001` (`serialization_failure`) and `40P01` (`deadlock_detected`). In both cases, PostgreSQL automatically aborts the affected transaction, requiring the operation to be retried in a new transaction after a short backoff.
 
 Benchmark results with 2 concurrent workers updating quota under `SERIALIZABLE` isolation:
+
 - **Total operations / attempts:** 20
 - **Total retries:** 3 (handled error `40001` / `40P01` and succeeded on retry)
 - **Final result:** All operations completed without data corruption or quota violations.
@@ -538,20 +558,21 @@ Total retries: 3
 ```
 
 ### Postgres Connection Pool `transaction` mode
+
 PgBouncer uses transaction mode to reuse database connections more efficiently. A client keeps the same PostgreSQL connection only during a transaction, and after COMMIT or ROLLBACK that connection returns to the pool. Because of this, session-level state is not reliable between transactions: regular SET, LISTEN, and session-level prepared statements may not work as expected across different transactions. SET LOCAL is safe because it only applies inside the current transaction.
 
 ## Trade-offs
 
 ### WebSocket vs SSE
 
-| Criterion | SSE | WebSocket |
-|---|---|---|
-| Direction | Server to client | Two-way |
-| Connection setup | HTTP response stream | WebSocket upgrade |
-| Reconnection | Built in through `EventSource` | Client must reconnect |
-| Best fit | Job status and notifications | Interactive, low-latency exchanges |
-| Infrastructure | Works with standard HTTP proxies | Requires WebSocket upgrade support |
-| Scaling events | Needs shared event delivery across instances | Also needs shared event delivery across instances |
+| Criterion        | SSE                                          | WebSocket                                         |
+| ---------------- | -------------------------------------------- | ------------------------------------------------- |
+| Direction        | Server to client                             | Two-way                                           |
+| Connection setup | HTTP response stream                         | WebSocket upgrade                                 |
+| Reconnection     | Built in through `EventSource`               | Client must reconnect                             |
+| Best fit         | Job status and notifications                 | Interactive, low-latency exchanges                |
+| Infrastructure   | Works with standard HTTP proxies             | Requires WebSocket upgrade support                |
+| Scaling events   | Needs shared event delivery across instances | Also needs shared event delivery across instances |
 
 For this API, SSE is the simpler choice for one-way generation status updates. Use WebSocket when clients need to send frequent messages over the same connection.
 
@@ -607,6 +628,7 @@ sessions=1
 in-redis=1
 ttl-renewed=1
 ```
+
 Run the demo:
 
 ```bash
@@ -639,6 +661,7 @@ scheduled-runs=2
 ```
 
 Scheduler count can be greater than one if more schedulers are registered on the queue. The demo exits with an error status if a required retry, de-duplication, Redis policy, or scheduler check fails.
+
 ## Async Events with RabbitMQ
 
 The demos publish to the existing work queue and observe the API consumer through RabbitMQ queue statistics and job records. The API consumer stays enabled; the demos do not start a second consumer or purge the queues.
@@ -685,18 +708,18 @@ RabbitMQ provides at-least-once delivery: if an ack is lost, a message may be de
 
 ## Authentication and Authorization
 
-| Variable | Source | Purpose |
-| --- | --- | --- |
-| `JWT_PRIVATE_KEY` | Secret store | ES256 P-256 signing key, PEM or base64-encoded PEM |
-| `JWT_PUBLIC_KEY` | Secret store  | Matching public key used to validate the configured key pair |
-| `REFRESH_TOKEN_PEPPER` | Environment | HMAC key for refresh-token identifiers |
+| Variable               | Source       | Purpose                                                      |
+| ---------------------- | ------------ | ------------------------------------------------------------ |
+| `JWT_PRIVATE_KEY`      | Secret store | ES256 P-256 signing key, PEM or base64-encoded PEM           |
+| `JWT_PUBLIC_KEY`       | Secret store | Matching public key used to validate the configured key pair |
+| `REFRESH_TOKEN_PEPPER` | Environment  | HMAC key for refresh-token identifiers                       |
 
 The API requires a matching ES256 key pair and sets a five-minute access-token lifetime. Generate separate keys for development and production and store them in the corresponding secret-store environments. The current implementation uses one key and does not yet support `kid`-based overlap during key rotation; replace keys only with a coordinated rollout that accounts for existing access tokens.
 
 ES256 uses ECDSA with the P-256 curve and SHA-256, providing asymmetric signing with compact keys and signatures. For rotation, publish a new public key with a distinct `kid`, sign new tokens with the new private key, and keep the previous public key available until existing tokens expire. This overlap requires verification to select the public key by `kid`; it is not implemented yet.
 
-| Environment | Public key SHA-256 fingerprint (DER SPKI) |
-| --- | --- |
+| Environment | Public key SHA-256 fingerprint (DER SPKI)                          |
+| ----------- | ------------------------------------------------------------------ |
 | Development | `5d0e3c77b0ed787845ba44d9cc25d38319eed0139b6e0ed79a33f223b6defbf1` |
 | Production  | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 
@@ -738,15 +761,15 @@ The auth demo checks sign-in, access-token requirements, refresh, and sign-out. 
 
 The API uses the private AWS S3 bucket `test-generator-6c6190a1-ba65-46d3` in `eu-north-1`. Public example assets are fetched and cached by the Dockerized NGINX S3 gateway; anonymous direct S3 reads remain forbidden.
 
-| Variable | Purpose | Source |
-| --- | --- | --- |
-| `AWS_REGION` | S3 region (`eu-north-1` for the configured bucket) | Infisical `dev` environment |
-| `STORAGE_BUCKET` | S3 bucket name | Infisical `dev` environment |
-| `STORAGE_ACCESS_KEY` | Access key used by the API and gateway | Infisical `dev` environment; never commit the value |
-| `STORAGE_SECRET_KEY` | Secret key used by the API and gateway | Infisical `dev` environment; never commit the value |
-| `STORAGE_ENDPOINT` | Optional endpoint for an S3-compatible service; unset for AWS S3 | Infisical `dev` environment or grader-provided environment |
-| `CDN_PORT` | Host port mapped to the gateway's container port `80` | Infisical `dev` environment / Compose configuration |
-| `CDN_HOST` | `127.0.0.1` for the host-run CDN demo; `cdn` for container-to-container requests | Demo command / Compose configuration |
+| Variable             | Purpose                                                                          | Source                                                     |
+| -------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `AWS_REGION`         | S3 region (`eu-north-1` for the configured bucket)                               | Infisical `dev` environment                                |
+| `STORAGE_BUCKET`     | S3 bucket name                                                                   | Infisical `dev` environment                                |
+| `STORAGE_ACCESS_KEY` | Access key used by the API and gateway                                           | Infisical `dev` environment; never commit the value        |
+| `STORAGE_SECRET_KEY` | Secret key used by the API and gateway                                           | Infisical `dev` environment; never commit the value        |
+| `STORAGE_ENDPOINT`   | Optional endpoint for an S3-compatible service; unset for AWS S3                 | Infisical `dev` environment or grader-provided environment |
+| `CDN_PORT`           | Host port mapped to the gateway's container port `80`                            | Infisical `dev` environment / Compose configuration        |
+| `CDN_HOST`           | `127.0.0.1` for the host-run CDN demo; `cdn` for container-to-container requests | Demo command / Compose configuration                       |
 
 Presigned upload URLs expire after 300 seconds: enough time for a client upload while limiting exposure if a URL leaks. The expiry demo uses a one-second URL. Multipart starts at 5 MiB; part size is `max(5 MiB, ceil(file size / 10,000))` to respect S3's 10,000-part limit and minimum non-final part size. The final part may be smaller.
 
@@ -821,8 +844,6 @@ Bulk commit returns HTTP `200` for the request and reports a missing object as a
 
 The multipart demo reports a failed commit before all parts are uploaded and a completed status after the remaining part is sent. The CDN demo compares the configured object names and returned response bodies.
 
-
-
 ### Local object storage
 
 The development Compose override runs MinIO and creates the bucket automatically. Start the development stack as usual with `docker compose up --build`. MinIO stores its data in the `minio_data` volume. The S3 API is available at `http://localhost:9000` and the console at `http://localhost:9001` (default credentials: `minio-secret` / `minio-secret`). Set `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, and `STORAGE_BUCKET` in the Compose environment to customize them.
@@ -843,3 +864,10 @@ individual past events are not guaranteed to be replayed. Live notifications
 are currently in memory and only reach clients connected to the API instance
 processing the job. For multiple instances, shared messaging is needed; the
 status endpoint remains available independently of the event stream.
+
+### PDF parsing
+
+PDF text is extracted locally with PDF.js. OCR is disabled, so text in images
+and scanned pages is skipped. A PDF with no extractable text fails with an
+error. Complex tables and reading order should be checked against the original
+document. Other supported formats continue through Docling without an OCR retry.

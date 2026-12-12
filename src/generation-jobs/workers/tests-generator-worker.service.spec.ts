@@ -18,6 +18,7 @@ describe('TestsGeneratorWorkerService', () => {
       'innerJoin',
       'leftJoin',
       'select',
+      'addSelect',
       'where',
       'orderBy',
     ]) {
@@ -98,6 +99,38 @@ describe('TestsGeneratorWorkerService', () => {
 
     expect(result).toHaveLength(6);
     expect(generateObject).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips questions about document metadata and keeps subject questions', async () => {
+    const { service, query } = setup(
+      [
+        [
+          question('Хто є рецензентом навчального посібника?'),
+          question('Скільки сторінок має навчальний посібник?'),
+          question('Який закон розглядається на сторінці 30 посібника?'),
+          question('Хто є автором навчального посібника?'),
+          {
+            ...question('Яка мета управління ризиками?'),
+            explanation: 'Зменшення ризиків.',
+          },
+        ],
+      ],
+      false,
+    );
+
+    query.getRawMany.mockResolvedValue([
+      { markdown: 'Текст про управління ризиками інформаційної безпеки.' },
+    ] as never);
+
+    const result = await service.generate(
+      { jobId: 'job', questionCount: 1, questionType: QuestionType.OpenEnded },
+      { questions: [], attempts: 0, emptyBatches: 0 },
+      async () => {},
+    );
+
+    expect(result.map((item) => item.text)).toEqual([
+      'Яка мета управління ризиками?',
+    ]);
   });
 
   it('generates multiple questions per request and returns partial results on a later failure', async () => {

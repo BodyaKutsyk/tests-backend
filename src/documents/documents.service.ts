@@ -252,6 +252,12 @@ export class DocumentsService {
         key: storageKey,
       });
 
+    const uploadId = multipartUploadIntent.UploadId;
+
+    if (!uploadId) {
+      throw new Error('Multipart upload ID is missing');
+    }
+
     const documentPayload = this.documentRepo.create({
       storageKey,
       name: documentDto.name,
@@ -259,22 +265,55 @@ export class DocumentsService {
       mimeType: documentDto.contentType,
       contentMd5: documentDto.contentMd5,
       uploadType: DocumentUploadType.Multipart,
-      uploadId: multipartUploadIntent.UploadId,
+      uploadId,
       partSize,
       user: { id: userId },
     });
 
-    const document = await this.createOrGetDocument(documentPayload);
-    const partCount = Math.ceil(document.size / partSize);
+    let document: Document;
+
+    try {
+      document = await this.createOrGetDocument(documentPayload);
+    } catch (error) {
+      await this.storageService.abortMultipartUpload(storageKey, uploadId);
+
+      throw error;
+    }
+
+    if (document.storageKey !== storageKey) {
+      await this.storageService.abortMultipartUpload(storageKey, uploadId);
+    }
+
+    if (document.status === DocumentStatus.Completed) {
+      return {
+        id: document.id,
+        clientId: documentDto.clientId,
+        status: DocumentStatus.Completed,
+      };
+    }
+
+    if (
+      document.status === DocumentStatus.Failed ||
+      !document.uploadId ||
+      !document.partSize
+    ) {
+      return {
+        clientId: documentDto.clientId,
+        errors: ['Failed to create presigned url for this document'],
+        status: DocumentStatus.Failed,
+      };
+    }
+
+    const partCount = Math.ceil(document.size / document.partSize);
 
     const parts = await this.storageService.getMultipartUploadParts({
-      storageKey,
-      uploadId: document.uploadId as string,
+      storageKey: document.storageKey,
+      uploadId: document.uploadId,
       parts: partCount,
     });
 
     return {
-      partSize,
+      partSize: document.partSize,
       parts,
       status: DocumentStatus.Pending,
       type: DocumentUploadType.Multipart,
@@ -289,10 +328,10 @@ export class DocumentsService {
   ): Promise<IntentBulkUploadResponse> {
     try {
       if (documentDto.size >= MIN_PART_SIZE) {
-        return this.multipartUploadIntent({ documentDto, userId });
+        return await this.multipartUploadIntent({ documentDto, userId });
       }
 
-      return this.singleUploadIntent(documentDto, userId);
+      return await this.singleUploadIntent(documentDto, userId);
     } catch (error) {
       console.log(error);
 

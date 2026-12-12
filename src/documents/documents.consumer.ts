@@ -10,6 +10,12 @@ import { Document } from '../entities/document.js';
 import { Repository } from 'typeorm';
 import { DocumentContents } from '../entities/document-contents.js';
 import { DocumentParserService } from './parsing/document-parser.service.js';
+import { DOCUMENTS_PARSING_RETRY_QUEUE } from '../contracts/documents/constants.js';
+import { DOCUMENTS_PARSING_MAX_RETRIES } from '../contracts/documents/constants.js';
+import {
+  DoclingServiceUnavailableError,
+  DoclingHttpError,
+} from '@docling/docling-client';
 
 @Injectable()
 export class DocumentsConsumer implements OnApplicationBootstrap {
@@ -47,25 +53,106 @@ export class DocumentsConsumer implements OnApplicationBootstrap {
         if (!data) {
           return;
         }
-        const event = JSON.parse(data.content.toString()) as RabbitMQEvent;
+
+        const event = JSON.parse(data.content.toString()) as RabbitMQEvent & {
+          parsingRetryCount?: number;
+        };
         const manager = this.documentsRepo.manager;
 
         try {
-          await manager.transaction(async (manager) => {
-            const insertResult = await this.inboxService.save(
-              { messageId: event.eventId, consumer: this.constructor.name },
+          const done = await manager.transaction(async (manager) => {
+            const entry = {
+              messageId: event.eventId,
+              consumer: this.constructor.name,
+            };
+
+            if (await this.inboxService.exists(entry, manager)) {
+              return true;
+            }
+
+            if (
+              (event.parsingRetryCount ?? 0) >= DOCUMENTS_PARSING_MAX_RETRIES
+            ) {
+              throw new Error('Document parsing exceeded the retry limit');
+            }
+
+            const completed = await this.documentParserService.parseAndSave(
+              event.id,
               manager,
             );
 
-            if (insertResult.raw.length === 0) {
-              return;
+            if (completed) {
+              await this.inboxService.save(entry, manager);
             }
 
-            await this.documentParserService.parseAndSave(event.id, manager);
+            return completed;
           });
+
+          if (!done) {
+            try {
+              await this.rabbitMQService.publish({
+                exchange: '',
+                routingKey: DOCUMENTS_PARSING_RETRY_QUEUE,
+                payload: {
+                  ...event,
+                  parsingRetryCount: (event.parsingRetryCount ?? 0) + 1,
+                },
+              });
+            } catch (error) {
+              this.logger.error(
+                `Could not schedule parsing retry for document ${event.id}`,
+                error,
+              );
+              this.channel.nack(data, false, true);
+
+              return;
+            }
+          }
+
           this.channel.ack(data);
         } catch (error) {
           this.logger.error(`Failed to parse document ${event.id}`, error);
+
+          if (
+            error instanceof DoclingServiceUnavailableError ||
+            (error instanceof DoclingHttpError &&
+              (error.status === 429 || error.status >= 500))
+          ) {
+            try {
+              await this.rabbitMQService.publish({
+                exchange: '',
+                routingKey: DOCUMENTS_PARSING_RETRY_QUEUE,
+                payload: {
+                  ...event,
+                  parsingRetryCount: (event.parsingRetryCount ?? 0) + 1,
+                },
+              });
+              this.channel.ack(data);
+            } catch {
+              this.channel.nack(data, false, true);
+            }
+
+            return;
+          }
+
+          try {
+            await this.documentsRepo.manager.update(Document, event.id, {
+              parsingTaskId: null,
+              parsingError:
+                error instanceof Error
+                  ? error.message
+                  : 'Document parsing failed',
+            });
+          } catch (updateError) {
+            this.logger.error(
+              `Could not record parsing failure for document ${event.id}`,
+              updateError,
+            );
+            this.channel.nack(data, false, true);
+
+            return;
+          }
+
           this.channel.nack(data, false, false);
         }
       },

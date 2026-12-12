@@ -74,6 +74,15 @@ export class Document extends BaseWithDeleted {
   @Column({ type: 'integer', nullable: true })
   partSize: number | null;
 
+  @Column({ type: 'text', nullable: true })
+  parsingTaskId: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  parsingOcr: boolean;
+
+  @Column({ type: 'text', nullable: true })
+  parsingError: string | null;
+
   @ManyToOne(() => User, { onDelete: 'RESTRICT', nullable: false })
   @JoinColumn({ name: 'user_id' })
   @Index()

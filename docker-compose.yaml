@@ -6,7 +6,7 @@ x-infisical-env: &infisical-env
   INFISICAL_API_URL: http://host.docker.internal:80
 
 x-infisical-hosts: &infisical-hosts
-  - "host.docker.internal:host-gateway"
+  - 'host.docker.internal:host-gateway'
 
 #include:
 #  - docker-compose.pact.yml
@@ -31,7 +31,7 @@ services:
       CDN_HOST: cdn
     extra_hosts: *infisical-hosts
     ports:
-      - "${API_PORT}:${API_PORT}"
+      - '${API_PORT}:${API_PORT}'
     command:
       - run
       - --projectId=${INFISICAL_PROJECT_ID}
@@ -52,6 +52,7 @@ services:
         condition: service_healthy
       ollama-init:
         condition: service_completed_successfully
+        required: false
     secrets:
       - db_password
   db:
@@ -66,9 +67,13 @@ services:
     secrets:
       - db_password
     ports:
-      - "5432:5432"
+      - '5432:5432'
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN} -d ${POSTGRES_DB} --quiet" ]
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_ADMIN} -d ${POSTGRES_DB} --quiet',
+        ]
       interval: 1s
       timeout: 5s
       retries: 10
@@ -80,7 +85,7 @@ services:
     image: edoburu/pgbouncer:v1.26.0-p0
     container_name: pg_bouncer
     ports:
-      - "5433:5432"
+      - '5433:5432'
     depends_on:
       db:
         condition: service_healthy
@@ -102,17 +107,21 @@ services:
           -e "s|[$]{POSTGRES_ADMIN}|$${POSTGRES_ADMIN}|g" \
           /etc/pgbouncer/pgbouncer.template.ini \
           > /etc/pgbouncer/pgbouncer.ini
-    
+
         printf '"%s" "%s"\n' \
           "$${POSTGRES_ADMIN}" \
           "$${POSTGRES_ADMIN_PASSWORD}" \
           > /etc/pgbouncer/userlist.txt
-    
+
         chmod 600 /etc/pgbouncer/userlist.txt
-    
+
         exec /entrypoint.sh /usr/bin/pgbouncer /etc/pgbouncer/pgbouncer.ini
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $$DB_USER -d $$POSTGRES_DB" ]
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -h 127.0.0.1 -p 5432 -U $$DB_USER -d $$POSTGRES_DB',
+        ]
       interval: 2s
       timeout: 3s
       retries: 10
@@ -129,8 +138,8 @@ services:
       start_period: 24h
       test:
         [
-          "CMD-SHELL",
-          "find /backups/.last_success -mmin -1560 -print -quit | grep -q ."
+          'CMD-SHELL',
+          'find /backups/.last_success -mmin -1560 -print -quit | grep -q .',
         ]
       interval: 5m
       timeout: 5s
@@ -140,7 +149,7 @@ services:
       - ./scripts/backup.sh:/scripts/backup.sh:ro
       - ./scripts/backup.cron:/etc/crontabs/backup:ro
       - ./scripts/backup.cron:/etc/crontabs/root:ro
-    command: ["crond", "-f", "-l", "2"]
+    command: ['crond', '-f', '-l', '2']
   restore-drill:
     image: postgres:17
     container_name: pg_restore-drill
@@ -158,8 +167,8 @@ services:
     image: rabbitmq:4.2.9-management
     container_name: rabbitmq
     ports:
-      - "${RABBITMQ_PORT}:5672"
-      - "15672:15672"
+      - '${RABBITMQ_PORT}:5672'
+      - '15672:15672'
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -183,52 +192,53 @@ services:
       --maxmemory 512mb
       --maxmemory-policy allkeys-lru
     ports:
-      - "${REDIS_CACHE_PORT}:${REDIS_CACHE_PORT}"
+      - '${REDIS_CACHE_PORT}:${REDIS_CACHE_PORT}'
     volumes:
       - redis-cache-data:/data
     healthcheck:
-      test: [
-        "CMD-SHELL",
-        "REDISCLI_AUTH='${REDIS_PASSWORD}' redis-cli -p ${REDIS_CACHE_PORT} ping | grep -q PONG"
-      ]
+      test:
+        [
+          'CMD-SHELL',
+          "REDISCLI_AUTH='${REDIS_PASSWORD}' redis-cli -p ${REDIS_CACHE_PORT} ping | grep -q PONG",
+        ]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 5s
-
 
   redis-queue:
     image: redis:7.2-alpine
     container_name: redis-queue
     restart: always
     ports:
-      - "${REDIS_QUEUE_PORT}:${REDIS_QUEUE_PORT}"
+      - '${REDIS_QUEUE_PORT}:${REDIS_QUEUE_PORT}'
     volumes:
       - redis-queue-data:/data
     command:
-      - "redis-server"
-      - "--port"
-      - "${REDIS_QUEUE_PORT}"
-      - "--maxmemory-policy"
-      - "noeviction"
-      - "--appendonly"
-      - "yes"
-      - "--appendfsync"
-      - "everysec"
-      - "--requirepass"
-      - "${REDIS_PASSWORD}"
+      - 'redis-server'
+      - '--port'
+      - '${REDIS_QUEUE_PORT}'
+      - '--maxmemory-policy'
+      - 'noeviction'
+      - '--appendonly'
+      - 'yes'
+      - '--appendfsync'
+      - 'everysec'
+      - '--requirepass'
+      - '${REDIS_PASSWORD}'
     healthcheck:
-      test: [
-        "CMD-SHELL",
-        "REDISCLI_AUTH='${REDIS_PASSWORD}' redis-cli -p ${REDIS_QUEUE_PORT} ping | grep -q PONG"
-      ]
+      test:
+        [
+          'CMD-SHELL',
+          "REDISCLI_AUTH='${REDIS_PASSWORD}' redis-cli -p ${REDIS_QUEUE_PORT} ping | grep -q PONG",
+        ]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 5s
 
   api-rate-a:
-    profiles: ["rate-limit-demo"]
+    profiles: ['rate-limit-demo']
     build:
       context: .
       target: prod
@@ -242,7 +252,12 @@ services:
       OLLAMA_HOST: ollama
       CDN_HOST: cdn
       INFISICAL_ENV: dev
-    command: ["sh", "-c", "exec infisical run --projectId=\"$$INFISICAL_PROJECT_ID\" --env=dev -- pnpm start:prod"]
+    command:
+      [
+        'sh',
+        '-c',
+        'exec infisical run --projectId="$$INFISICAL_PROJECT_ID" --env=dev -- pnpm start:prod',
+      ]
     extra_hosts: *infisical-hosts
     depends_on:
       pg_bouncer:
@@ -256,12 +271,12 @@ services:
     secrets:
       - db_password
     ports:
-      - "3001:${API_PORT}"
+      - '3001:${API_PORT}'
     healthcheck:
-      test: [ "NONE" ]
+      test: ['NONE']
 
   api-rate-b:
-    profiles: ["rate-limit-demo"]
+    profiles: ['rate-limit-demo']
     build:
       context: .
       target: prod
@@ -285,21 +300,22 @@ services:
     secrets:
       - db_password
     ports:
-      - "3002:5137"
+      - '3002:5137'
     healthcheck:
-      test: ["NONE"]
+      test: ['NONE']
   docling:
     image: quay.io/docling-project/docling-serve-cpu:v1.38.2
     restart: unless-stopped
     ports:
-      - "${DOCLING_PORT}:${DOCLING_PORT}"
+      - '${DOCLING_PORT}:${DOCLING_PORT}'
     environment:
       DOCLING_SERVE_ENG_KIND: local
-      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: "1"
-      OMP_NUM_THREADS: "4"
+      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: '1'
+      OMP_NUM_THREADS: '4'
       DOCLING_SERVE_API_KEY: ${DOCLING_API_KEY:?API key is required}
 
   ollama:
+    profiles: ['ollama']
     image: ollama/ollama:latest
     restart: unless-stopped
     deploy:
@@ -312,45 +328,46 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     environment:
-      OLLAMA_HOST: 0.0.0.0:${OLLAMA_PORT}
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_CONTEXT_LENGTH: "4096"
-      OLLAMA_KEEP_ALIVE: "5m"
+      OLLAMA_HOST: 0.0.0.0:${OLLAMA_PORT:-11434}
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_LOADED_MODELS: '1'
+      OLLAMA_CONTEXT_LENGTH: '4096'
+      OLLAMA_KEEP_ALIVE: '5m'
     ports:
-      - "${OLLAMA_PORT}:${OLLAMA_PORT}"
+      - '${OLLAMA_PORT:-11434}:${OLLAMA_PORT:-11434}'
     healthcheck:
-      test: ["CMD", "ollama", "list"]
+      test: ['CMD', 'ollama', 'list']
       interval: 5s
       timeout: 3s
       retries: 30
       start_period: 10s
 
   ollama-init:
+    profiles: ['ollama']
     image: ollama/ollama:latest
     depends_on:
       ollama:
         condition: service_healthy
     environment:
-      OLLAMA_HOST: http://ollama:${OLLAMA_PORT}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:?OLLAMA_MODEL is required}
-    command: ["pull", "${OLLAMA_MODEL}"]
-    restart: "no"
+      OLLAMA_HOST: http://ollama:${OLLAMA_PORT:-11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    command: ['pull', '${OLLAMA_MODEL:-qwen2.5:3b}']
+    restart: 'no'
   cdn:
     image: ghcr.io/nginx/nginx-s3-gateway/nginx-oss-s3-gateway:latest
     ports:
-      - "${CDN_PORT}:80"
+      - '${CDN_PORT}:80'
     environment:
       S3_BUCKET_NAME: ${STORAGE_BUCKET}
       S3_REGION: ${AWS_REGION}
       S3_SERVER: s3.${AWS_REGION}.amazonaws.com
       AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}
-      AWS_SIGS_VERSION: "4"
-      ALLOW_DIRECTORY_LIST: "false"
-      PROVIDE_INDEX_PAGE: "false"
+      AWS_SIGS_VERSION: '4'
+      ALLOW_DIRECTORY_LIST: 'false'
+      PROVIDE_INDEX_PAGE: 'false'
       S3_SERVER_PROTO: https
-      S3_SERVER_PORT: "443"
+      S3_SERVER_PORT: '443'
       S3_STYLE: virtual
     volumes:
       - ./infrastructure/cdn/default.conf.template:/etc/nginx/templates/default.conf.template:ro

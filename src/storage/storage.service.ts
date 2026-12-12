@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  AbortMultipartUploadCommand,
   CompletedPart,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
@@ -163,6 +164,16 @@ export class StorageService {
         Bucket: this.bucket,
         Key: key,
         ContentType: contentType,
+      }),
+    );
+  }
+
+  abortMultipartUpload(key: string, uploadId: string) {
+    return this.s3Client.send(
+      new AbortMultipartUploadCommand({
+        Bucket: this.bucket,
+        Key: key,
+        UploadId: uploadId,
       }),
     );
   }

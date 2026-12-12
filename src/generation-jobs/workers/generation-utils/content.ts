@@ -2,6 +2,21 @@ import { GENERATION_CONFIG as config } from './config.js';
 
 type Script = 'cyrillic' | 'latin';
 
+export function isDocumentMetadataQuestion(text: string): boolean {
+  const question = text.toLocaleLowerCase();
+  const document =
+    /посібник|підручник|книжк|книг|документ|виданн|book|textbook|manual|document|publication/u;
+  const metadata =
+    /рецензент|автор|видав|видан|сторін|сторінок|призначен|аудиторі|розділ|зміст|мета|тем[аию]|reviewer|author|publish|publication|pages?|audience|chapter|purpose|title/u;
+  const location =
+    /(?:на|із|зі|з)\s+\d*\s*сторін|сторінц[іи]\s+\d|\bpage\s+\d/u;
+
+  return (
+    location.test(question) ||
+    (document.test(question) && metadata.test(question))
+  );
+}
+
 export function splitContent(content: string): string[] {
   const chunks: string[] = [];
   let current = '';
@@ -61,6 +76,7 @@ export function hasWrongScript(text: string, script: Script | null): boolean {
   if (!script) {
     return false;
   }
+
   const counts = countScripts(text);
   const other = script === 'cyrillic' ? counts.latin : counts.cyrillic;
 
@@ -78,6 +94,7 @@ export function selectChunkIndex(
   if (chunkCount < plannedBatches) {
     return attempt % chunkCount;
   }
+
   const position = Math.floor(
     ((attempt % plannedBatches) * chunkCount) / plannedBatches,
   );

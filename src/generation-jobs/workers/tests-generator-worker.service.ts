@@ -17,6 +17,7 @@ import {
   dominantScript,
   hasWrongScript,
   selectChunkIndex,
+  isDocumentMetadataQuestion,
 } from './generation-utils/content.js';
 
 export type GeneratedQuestion = {
@@ -185,6 +186,7 @@ export class TestsGeneratorWorkerService {
         if (!questions.length) {
           throw error;
         }
+
         this.logger.warn(
           `Generation failed after ${questions.length} questions; returning partial result`,
           error,
@@ -239,6 +241,11 @@ export class TestsGeneratorWorkerService {
     script: ReturnType<typeof dominantScript>,
   ): void {
     for (const question of batch) {
+      if (isDocumentMetadataQuestion(question.text)) {
+        this.logger.warn('Skipping question about document metadata');
+        continue;
+      }
+
       const texts = [question.text, question.explanation, ...question.options];
       const exceedsLimit =
         question.text.trim().length > config.questionLength ||
@@ -321,12 +328,19 @@ export class TestsGeneratorWorkerService {
       .innerJoin('job.documents', 'document')
       .leftJoin(DocumentContents, 'content', 'content.id = document.id')
       .select('content.markdown', 'markdown')
+      .addSelect('document.parsingError', 'parsingError')
       .where('job.id = :jobId', { jobId })
       .orderBy('document.createdAt', 'ASC')
-      .getRawMany<{ markdown: string | null }>();
+      .getRawMany<{ markdown: string | null; parsingError: string | null }>();
 
     if (!rows.length) {
       throw new Error(`No documents found for generation job ${jobId}`);
+    }
+
+    const failed = rows.find((row) => row.parsingError);
+
+    if (failed) {
+      throw new Error(`Document parsing failed: ${failed.parsingError}`);
     }
 
     if (rows.some((row) => row.markdown === null)) {
