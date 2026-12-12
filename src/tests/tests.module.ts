@@ -10,6 +10,7 @@ import { TestsPublisher } from './tests.publisher.js';
 import { RabbitMqModule } from '../rabbit-mq/rabbit-mq.module.js';
 import { OutboxModule } from '../outbox/outbox.module.js';
 import { RedisCacheModule } from '../redis/cache/cache.module.js';
+import { AttemptsModule } from '../attempts/attempts.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { RedisCacheModule } from '../redis/cache/cache.module.js';
     RabbitMqModule,
     OutboxModule,
     RedisCacheModule,
+    AttemptsModule,
   ],
   controllers: [TestsController],
   providers: [TestsService, TestsGateway, TestsPublisher],

@@ -10,6 +10,7 @@ import { QuestionType } from '../../types/temporary.js';
 import { generatePrompt } from './generate-prompt.js';
 import { DocumentNotReadyError } from '../document-not-ready.error.js';
 import { GENERATION_CONFIG as config } from './generation-utils/config.js';
+import { LlmService } from '../../llm/llm.service.js';
 import {
   splitContent,
   normalizeText,
@@ -22,6 +23,7 @@ export type GeneratedQuestion = {
   text: string;
   type: QuestionType;
   explanation: string;
+  sourceExcerpt?: string;
   options: Array<{ text: string; isCorrect: boolean }>;
 };
 
@@ -38,6 +40,7 @@ export class TestsGeneratorWorkerService {
     @InjectRepository(GenerationJob)
     private readonly generationJobRepo: Repository<GenerationJob>,
     private readonly ai: AiService,
+    private readonly llm: LlmService,
   ) {}
 
   async generate(
@@ -59,6 +62,7 @@ export class TestsGeneratorWorkerService {
       if (!content.length) {
         throw new Error(`No document content for generation job ${jobId}`);
       }
+
       this.logger.debug(`Sending prompt for generation job ${jobId}`);
 
       const questions = await this.sendGenerateReq(
@@ -68,12 +72,15 @@ export class TestsGeneratorWorkerService {
         checkpoint,
         saveProgress,
       );
-      this.logger.debug(`Ollama response received for job ${jobId}`);
+
+      this.logger.debug(`AI response received for job ${jobId}`);
+
       return questions;
     } catch (e) {
       if (!(e instanceof DocumentNotReadyError)) {
         this.logger.error(`AI generation failed for job ${jobId}`, e);
       }
+
       throw e;
     }
   }
@@ -94,7 +101,11 @@ export class TestsGeneratorWorkerService {
     }) => Promise<void>,
   ) {
     const chunks = splitContent(content);
-    if (!chunks.length) throw new Error('Document content is empty');
+
+    if (!chunks.length) {
+      throw new Error('Document content is empty');
+    }
+
     let batchIndex = checkpoint.attempts;
     const questions = [...checkpoint.questions];
     const seenQuestions = new Set(
@@ -111,9 +122,16 @@ export class TestsGeneratorWorkerService {
     );
     const script = dominantScript(content);
     let duplicateOnlyBatches = checkpoint.emptyBatches;
-    const plannedBatches = Math.ceil(questionCount / config.batchSize);
+    const batchSize = this.llm.isLocal()
+      ? config.localBatchSize
+      : config.remoteBatchSize;
+    const plannedBatches = Math.ceil(questionCount / batchSize);
     const maxAttempts =
-      plannedBatches +
+      Math.max(
+        plannedBatches,
+        checkpoint.attempts +
+          Math.ceil((questionCount - questions.length) / batchSize),
+      ) +
       Math.min(
         config.maxExtraAttempts,
         Math.max(config.minExtraAttempts, chunks.length),
@@ -126,10 +144,8 @@ export class TestsGeneratorWorkerService {
         );
         break;
       }
-      const count = Math.min(
-        config.batchSize,
-        questionCount - questions.length,
-      );
+
+      const count = Math.min(batchSize, questionCount - questions.length);
       const attempt = batchIndex++;
       const chunkIndex = selectChunkIndex(
         attempt,
@@ -146,10 +162,12 @@ export class TestsGeneratorWorkerService {
             question.text.slice(0, config.recentQuestionLength),
           ),
       );
+
       this.logger.debug(
         `Requesting question ${questions.length + 1}/${questionCount} from excerpt ${chunkIndex + 1}/${chunks.length} (attempt ${attempt + 1})`,
       );
       let result;
+
       try {
         result = await this.ai.generateObject({
           model: config.model,
@@ -164,18 +182,24 @@ export class TestsGeneratorWorkerService {
           ...prompt,
         });
       } catch (error) {
-        if (!questions.length) throw error;
+        if (!questions.length) {
+          throw error;
+        }
         this.logger.warn(
           `Generation failed after ${questions.length} questions; returning partial result`,
           error,
         );
         break;
       }
+
       const { object, usage } = result;
 
       const previousCount = questions.length;
+
       this.collectQuestions(
         object.questions,
+        questionType,
+        chunks[chunkIndex],
         questions,
         seenQuestions,
         seenOptionSets,
@@ -201,11 +225,14 @@ export class TestsGeneratorWorkerService {
         `Generated ${questions.length}/${questionCount} questions after ${batchIndex} attempts`,
       );
     }
+
     return questions;
   }
 
   private collectQuestions(
     batch: z.infer<ReturnType<typeof createGeneratedTestSchema>>['questions'],
+    questionType: QuestionType,
+    sourceExcerpt: string,
     questions: GeneratedQuestion[],
     seenQuestions: Set<string>,
     seenOptionSets: Set<string>,
@@ -220,23 +247,28 @@ export class TestsGeneratorWorkerService {
           (option) => option.trim().length > config.optionLength,
         );
       const wrongScript = texts.some((text) => hasWrongScript(text, script));
+
       if (exceedsLimit || wrongScript) {
         this.logger.warn(
           `Skipping question: ${exceedsLimit ? 'length limit exceeded' : 'language script differs from document'}`,
         );
         continue;
       }
+
       const normalizedText = normalizeText(question.text);
+
       if (seenQuestions.has(normalizedText)) {
         this.logger.warn(
           `Skipping duplicate generated question: ${question.text}`,
         );
         continue;
       }
-      if (question.type === QuestionType.MultipleChoice) {
+
+      if ('correctOptionIndex' in question) {
         const { correctOptionIndex, options, ...data } = question;
         const normalizedOptions = options.map(normalizeText);
         const optionSet = JSON.stringify([...normalizedOptions].sort());
+
         if (
           normalizedOptions.some((option) => !option) ||
           new Set(normalizedOptions).size !== options.length ||
@@ -247,23 +279,37 @@ export class TestsGeneratorWorkerService {
           );
           continue;
         }
+
         seenOptionSets.add(optionSet);
         seenQuestions.add(normalizedText);
         const shuffledOptions = options.map((text, index) => ({
           text,
           isCorrect: index === correctOptionIndex,
         }));
+
         for (let index = shuffledOptions.length - 1; index > 0; index--) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
+
           [shuffledOptions[index], shuffledOptions[swapIndex]] = [
             shuffledOptions[swapIndex],
             shuffledOptions[index],
           ];
         }
-        questions.push({ ...data, options: shuffledOptions });
+
+        questions.push({
+          ...data,
+          type: questionType,
+          sourceExcerpt,
+          options: shuffledOptions,
+        });
       } else {
         seenQuestions.add(normalizedText);
-        questions.push({ ...question, options: [] });
+        questions.push({
+          ...question,
+          type: questionType,
+          sourceExcerpt,
+          options: [],
+        });
       }
     }
   }
@@ -279,10 +325,14 @@ export class TestsGeneratorWorkerService {
       .orderBy('document.createdAt', 'ASC')
       .getRawMany<{ markdown: string | null }>();
 
-    if (!rows.length)
+    if (!rows.length) {
       throw new Error(`No documents found for generation job ${jobId}`);
-    if (rows.some((row) => row.markdown === null))
+    }
+
+    if (rows.some((row) => row.markdown === null)) {
       throw new DocumentNotReadyError(jobId);
+    }
+
     return rows.map((row) => row.markdown).join('\n\n');
   }
 }

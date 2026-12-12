@@ -23,11 +23,14 @@ export class FileValidationPipe extends FileValidator<{}> {
   }
 
   isValid(file?: Express.Multer.File): boolean {
-    if (!file?.buffer?.length) return false;
+    if (!file?.buffer?.length) {
+      return false;
+    }
 
     const ext = extname(file.originalname).toLowerCase();
 
     const signature = FILE_SIGNATURES[ext];
+
     if (signature) {
       return file.buffer
         .subarray(signature.offset, signature.offset + signature.bytes.length)

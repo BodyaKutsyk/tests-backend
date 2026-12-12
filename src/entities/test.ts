@@ -25,6 +25,9 @@ export class Test extends BaseWithDeleted {
   @JoinColumn({ name: 'user_id' })
   user: Relation<User>;
 
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId: string;
+
   @ManyToMany(() => Document, (document) => document.tests)
   documents: Relation<Document[]>;
 

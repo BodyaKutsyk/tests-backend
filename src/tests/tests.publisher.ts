@@ -21,6 +21,7 @@ export interface TestsJobCreatedPayload {
 @Injectable()
 export class TestsPublisher {
   constructor(private readonly outboxService: OutboxService) {}
+
   async testJobCreated(generationJob: GenerationJob, manager: EntityManager) {
     const occurredAt = new Date();
     // TODO: save in Redis
@@ -39,6 +40,7 @@ export class TestsPublisher {
         occurredAt,
       },
     };
+
     await this.outboxService.save<TestsJobCreatedPayload>(
       outboxPayload,
       manager,

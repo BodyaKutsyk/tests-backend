@@ -20,4 +20,4 @@ async function report() {
   return users;
 }
 
-await report().then(() => process.exit())
+await report().then(() => process.exit());

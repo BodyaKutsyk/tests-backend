@@ -14,12 +14,15 @@ async function logNPlus1(
   userRepo: Repository<User>,
   limit: number,
 ) {
-  const tests: RawTest[] = await testRepo.query(`
+  const tests: RawTest[] = await testRepo.query(
+    `
   SELECT *
   FROM tests
   WHERE user_id IS NOT NULL
   LIMIT $1
-`, [limit]);
+`,
+    [limit],
+  );
 
   for (const test of tests) {
     await userRepo.findOneBy({ id: test.user_id });
@@ -36,6 +39,7 @@ async function logNPlus1Fix(userRepo: Repository<User>, limit: number) {
 
 async function main() {
   const limit = Number(process.argv[2] ?? 50);
+
   if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw new Error('Pass a positive integer as the sample size');
   }
@@ -46,6 +50,7 @@ async function main() {
     logging: true,
     logger: logger,
   });
+
   await loggingDataSource.initialize();
 
   try {
@@ -53,6 +58,7 @@ async function main() {
     const userRepo = loggingDataSource.getRepository(User);
     let nPlus1QueryCount = 0;
     let nPlus1QueryFixCount = 0;
+
     logger.resetCount();
 
     console.log('\nN+1 request\n');

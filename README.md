@@ -10,6 +10,18 @@ User stories:
 
 You can upload .md/.txt files, set an amount and get wanted tests. Also, you can choose whenever you need open-ended or multiple-choice tests.
 
+## AI provider
+
+The application uses Ollama by default. To use OpenAI for both generation and evaluation, set these variables in the Infisical environment used by the API:
+
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-api-key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Restart the API after changing the settings. Switch back with `LLM_PROVIDER=ollama` and configure `OLLAMA_HOST`, `OLLAMA_PORT`, and `OLLAMA_MODEL`. OpenAI receives the document excerpts, questions, and answers needed for the requests. The current Docker Compose configuration still starts Ollama and waits for its model pull even when OpenAI is selected.
+
 ## Production image and security
 
 The production image uses a multi-stage build and a distroless Node.js runtime. It runs as `nonroot` without a shell; Infisical injects runtime secrets before starting the application. Docker Compose supplies the project ID and Infisical server address.
@@ -816,3 +828,18 @@ The multipart demo reports a failed commit before all parts are uploaded and a c
 The development Compose override runs MinIO and creates the bucket automatically. Start the development stack as usual with `docker compose up --build`. MinIO stores its data in the `minio_data` volume. The S3 API is available at `http://localhost:9000` and the console at `http://localhost:9001` (default credentials: `minio-secret` / `minio-secret`). Set `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, and `STORAGE_BUCKET` in the Compose environment to customize them.
 
 The containerized API uses `http://minio:9000` for S3 operations and signs upload URLs for `http://localhost:9000`; use those URLs from the host. For an API running on the host, use the `STORAGE_ENDPOINT`, `STORAGE_PUBLIC_ENDPOINT`, and storage credentials shown in `.env.example`. When using Infisical for a host-run API, configure those values in its dev environment. Production continues to use its configured S3 endpoint and credentials.
+
+### Generation job status
+
+`POST /tests` returns a job ID and a `Location` header pointing to
+`GET /generation-jobs/:id`. The authenticated owner can use that endpoint to
+retrieve the current status, progress, requested question count, and resulting
+`testId` (or `null` until a test is available).
+
+`GET /tests/:id/events` streams the same status as named `test.status` SSE
+messages. It sends the current database state on connection and closes after
+sending `done` or `failed`. Reconnecting always starts with the latest state;
+individual past events are not guaranteed to be replayed. Live notifications
+are currently in memory and only reach clients connected to the API instance
+processing the job. For multiple instances, shared messaging is needed; the
+status endpoint remains available independently of the event stream.

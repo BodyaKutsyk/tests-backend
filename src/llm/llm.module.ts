@@ -3,6 +3,7 @@ import { AiModule } from '@nestjs/ai';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Env } from '../config/env.schema.js';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { LlmService } from './llm.service.js';
 
 @Module({
   imports: [
@@ -10,6 +11,22 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService<Env, true>) => {
+        if (configService.get('LLM_PROVIDER') === 'openai') {
+          const openai = createOpenAICompatible({
+            name: 'openai',
+            baseURL: 'https://api.openai.com/v1',
+            apiKey: configService.get('OPENAI_API_KEY'),
+            supportsStructuredOutputs: true,
+          });
+
+          return {
+            models: { default: openai(configService.get('OPENAI_MODEL')) },
+            defaults: {
+              timeout: '180s',
+              providerOptions: { openai: { strictJsonSchema: false } },
+            },
+          };
+        }
         const ollamaPort = configService.get('OLLAMA_PORT');
         const ollamaHost = configService.get('OLLAMA_HOST');
         const ollamaModel = configService.get('OLLAMA_MODEL');
@@ -22,7 +39,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 
         return {
           models: {
-            default: ollama(ollamaModel),
+            default: ollama(ollamaModel!),
           },
           defaults: {
             timeout: '180s',
@@ -31,6 +48,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
       },
     }),
   ],
-  exports: [AiModule],
+  providers: [LlmService],
+  exports: [AiModule, LlmService],
 })
 export class LlmModule {}

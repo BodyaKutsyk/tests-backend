@@ -55,8 +55,10 @@ export class AuthController {
     @Body('refreshToken') refreshToken: string,
     @Headers('authorization') authorization?: string,
   ) {
-    if (!authorization?.startsWith('Bearer '))
+    if (!authorization?.startsWith('Bearer ')) {
       throw new UnauthorizedException();
+    }
+
     return this.authService.signOut(refreshToken, authorization.slice(7));
   }
 }

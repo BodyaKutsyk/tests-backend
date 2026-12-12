@@ -16,6 +16,7 @@ async function increaseUserUsedStorage(
   userId: string,
 ): Promise<boolean> {
   const queryRunner = dataSource.createQueryRunner();
+
   await queryRunner.connect();
   await queryRunner.startTransaction('SERIALIZABLE');
 
@@ -41,9 +42,11 @@ async function increaseUserUsedStorage(
       .execute();
 
     await queryRunner.commitTransaction();
+
     return updatedQuota.raw.length > 0;
   } catch (e) {
     await queryRunner.rollbackTransaction();
+
     throw e;
   } finally {
     await queryRunner.release();
@@ -57,6 +60,7 @@ async function executeWithRetry(retries: number, cb: () => Promise<boolean>) {
     } catch (e) {
       if (e instanceof QueryFailedError) {
         const { code } = e.driverError;
+
         if (code === '40001' || code === '40P01') {
           console.log(`retry ${i + 1}, error: ${code}`);
           totalRetries++;
@@ -64,9 +68,11 @@ async function executeWithRetry(retries: number, cb: () => Promise<boolean>) {
           continue;
         }
       }
+
       return false;
     }
   }
+
   return false;
 }
 
@@ -77,6 +83,7 @@ async function raceTransaction() {
       ...dataSourceOptions,
       logger,
     });
+
     await dataSource.initialize();
     const id = randomUUID();
 

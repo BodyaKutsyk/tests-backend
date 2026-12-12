@@ -36,6 +36,7 @@ interface CreateMultipartUploadProps {
 
 // in seconds
 const UPLOAD_URL_EXPIRATION = 300;
+
 export const DEMO_MD5 = 'AAAAAAAAAAAAAAAAAAAAAA==';
 
 @Injectable()
@@ -58,6 +59,7 @@ export class StorageService {
       requestChecksumCalculation: 'WHEN_REQUIRED' as const,
       credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
     };
+
     this.s3Client = new S3Client({
       ...clientOptions,
       endpoint: endpoint || undefined,
@@ -74,6 +76,7 @@ export class StorageService {
 
   generateUploadUrlKey(userId: string, extension: string) {
     const uuid = getRandomBase64();
+
     return `uploads/${userId}/${uuid}${extension}`;
   }
 
@@ -95,7 +98,9 @@ export class StorageService {
       new GetObjectCommand({ Bucket: this.bucket, Key: key }),
     );
 
-    if (!object.Body) throw new Error(`Object ${key} has no body`);
+    if (!object.Body) {
+      throw new Error(`Object ${key} has no body`);
+    }
 
     return object.Body.transformToByteArray();
   }
@@ -108,6 +113,7 @@ export class StorageService {
       }),
     );
   }
+
   validateUploadedObject(
     object: HeadObjectCommandOutput,
     document: Document,
@@ -196,7 +202,9 @@ export class StorageService {
         });
       }
 
-      if (!result.IsTruncated) break;
+      if (!result.IsTruncated) {
+        break;
+      }
 
       if (result.NextPartNumberMarker === undefined) {
         throw new Error('Missing multipart pagination marker');

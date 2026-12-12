@@ -8,9 +8,11 @@ import type { Env } from '../config/env.schema.js';
 describe('DoclingService', () => {
   it('preserves Markdown files without invoking PDF conversion', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'docling-md-'));
+
     try {
       const path = join(directory, 'notes.md');
       const markdown = '# Heading\n\nA paragraph with **emphasis**.';
+
       await writeFile(path, markdown);
       const config = {
         get: (key: string) =>

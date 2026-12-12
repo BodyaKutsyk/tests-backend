@@ -39,13 +39,19 @@ export class PostgresAuthStore implements RefreshTokenStore {
         try {
           return { value: await operation() };
         } catch (error) {
-          if (error instanceof RefreshTokenError && error.reason === 'reused')
+          if (error instanceof RefreshTokenError && error.reason === 'reused') {
             return { error };
+          }
+
           throw error;
         }
       }),
     );
-    if ('error' in result) throw result.error;
+
+    if ('error' in result) {
+      throw result.error;
+    }
+
     return result.value as T;
   }
 
@@ -66,19 +72,25 @@ export class PostgresAuthStore implements RefreshTokenStore {
     let token = await this.manager
       .getRepository(RefreshToken)
       .findOneBy({ tokenHash: this.hash(id) });
-    if (!token) return undefined;
+
+    if (!token) {
+      return undefined;
+    }
+
     if (this.context.getStore()) {
-      await this.manager
-        .getRepository(RefreshFamily)
-        .findOne({
-          where: { id: token.familyId },
-          lock: { mode: 'pessimistic_write' },
-        });
+      await this.manager.getRepository(RefreshFamily).findOne({
+        where: { id: token.familyId },
+        lock: { mode: 'pessimistic_write' },
+      });
       token = await this.manager
         .getRepository(RefreshToken)
         .findOneBy({ tokenHash: this.hash(id) });
-      if (!token) return undefined;
+
+      if (!token) {
+        return undefined;
+      }
     }
+
     return {
       id,
       userId: token.userId,
@@ -93,9 +105,13 @@ export class PostgresAuthStore implements RefreshTokenStore {
 
   async saveRefreshToken(record: RefreshTokenRecord): Promise<void> {
     const sid = record.claims?.sid;
-    if (typeof sid !== 'string' || !sid) throw new Error('Missing session id');
+
+    if (typeof sid !== 'string' || !sid) {
+      throw new Error('Missing session id');
+    }
     const save = async (manager: EntityManager) => {
       const families = manager.getRepository(RefreshFamily);
+
       await families
         .createQueryBuilder()
         .insert()
@@ -112,6 +128,7 @@ export class PostgresAuthStore implements RefreshTokenStore {
         lock: { mode: 'pessimistic_write' },
       });
       const now = Date.now();
+
       if (
         !family ||
         family.revokedAt ||
@@ -123,6 +140,7 @@ export class PostgresAuthStore implements RefreshTokenStore {
       ) {
         throw new Error('Refresh family is invalid or revoked');
       }
+
       await families.update({ id: family.id }, { lastActiveAt: new Date(now) });
       await manager.getRepository(RefreshToken).insert({
         tokenHash: this.hash(record.id),
@@ -136,14 +154,19 @@ export class PostgresAuthStore implements RefreshTokenStore {
       });
     };
     const manager = this.context.getStore();
-    if (manager) await save(manager);
-    else await this.db.transaction(save);
+
+    if (manager) {
+      await save(manager);
+    } else {
+      await this.db.transaction(save);
+    }
   }
 
   async markRefreshTokenUsed(id: string, at: Date): Promise<boolean> {
     const result = await this.manager
       .getRepository(RefreshToken)
       .update({ tokenHash: this.hash(id), usedAt: IsNull() }, { usedAt: at });
+
     return result.affected === 1;
   }
 
@@ -158,6 +181,7 @@ export class PostgresAuthStore implements RefreshTokenStore {
     const family = await this.manager
       .getRepository(RefreshFamily)
       .findOneBy({ id: familyId });
+
     return (
       !family ||
       !!family.revokedAt ||
@@ -174,6 +198,7 @@ export class PostgresAuthStore implements RefreshTokenStore {
 
   async revokeAccessToken(jti: string, expiresAt: Date): Promise<void> {
     const repo = this.manager.getRepository(RevokedAccessToken);
+
     await repo
       .createQueryBuilder()
       .insert()
@@ -207,6 +232,7 @@ export class PostgresAuthStore implements RefreshTokenStore {
       },
       { lastActiveAt: now },
     );
+
     return result.affected === 1;
   }
 }

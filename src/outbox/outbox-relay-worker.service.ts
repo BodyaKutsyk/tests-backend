@@ -32,7 +32,9 @@ export class OutboxRelayWorkerService
   }
 
   private async run(): Promise<void> {
-    if (this.stopping) return;
+    if (this.stopping) {
+      return;
+    }
 
     this.currentRun = this.processJobs(JOBS_PER_CALL)
       .catch((error: unknown) => {
@@ -40,6 +42,7 @@ export class OutboxRelayWorkerService
       })
       .finally(() => {
         this.currentRun = undefined;
+
         if (!this.stopping) {
           this.timer = setTimeout(() => void this.run(), RELAY_WORKER_INTERVAL);
         }
@@ -50,7 +53,10 @@ export class OutboxRelayWorkerService
 
   async onModuleDestroy(): Promise<void> {
     this.stopping = true;
-    if (this.timer) clearTimeout(this.timer);
+
+    if (this.timer) {
+      clearTimeout(this.timer);
+    }
     await this.currentRun;
   }
 
@@ -66,14 +72,19 @@ export class OutboxRelayWorkerService
       .orderBy('created_at', 'ASC')
       .getMany();
   }
+
   async processJobs(limit: number) {
     await this.outboxRepository.manager.transaction(async (manager) => {
       const disableRelay: string[] = [];
       const pendingJobs = await this.getPending(limit, manager);
+
       pendingJobs.forEach((job) => {
         job.attempts++;
 
-        if (job.aggregateType === BRAKE_OUTBOX_RELAY_AGGREGATE_TYPE && job.attempts === 1) {
+        if (
+          job.aggregateType === BRAKE_OUTBOX_RELAY_AGGREGATE_TYPE &&
+          job.attempts === 1
+        ) {
           disableRelay.push(job.id);
         }
       });

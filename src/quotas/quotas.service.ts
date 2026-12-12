@@ -12,6 +12,7 @@ export class QuotasService {
   constructor(
     @InjectRepository(Quota) private readonly quotaRepo: Repository<Quota>,
   ) {}
+
   async getUserQuota(userId: string, quotaType: QuotaType): Promise<Quota> {
     const quota = await this.quotaRepo.findOneOrFail({
       where: { user: { id: userId }, quotaType },
@@ -25,6 +26,7 @@ export class QuotasService {
 
     return quota;
   }
+
   async getUserQuotas(userId: string): Promise<Quota[]> {
     const quotas = await this.quotaRepo.find({
       where: { user: { id: userId } },
@@ -38,6 +40,7 @@ export class QuotasService {
 
     return quotas;
   }
+
   async checkUserQuota(
     userId: string,
     quotaType: QuotaType,
@@ -80,12 +83,15 @@ export class QuotasService {
 
     return result.raw[0] as Quota;
   }
+
   async releaseStorage(userId: string, quotaType: QuotaType, bytes: number) {
     if (!Number.isSafeInteger(bytes) || bytes < 0) {
       throw new BadRequestProblem({ detail: 'Invalid bytes amount' });
     }
 
-    if (bytes === 0) return;
+    if (bytes === 0) {
+      return;
+    }
     const result = await this.quotaRepo
       .createQueryBuilder()
       .update(Quota)

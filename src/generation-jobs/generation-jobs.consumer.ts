@@ -58,15 +58,19 @@ export class GenerationJobsConsumer implements OnApplicationBootstrap {
     await this.channel.consume(
       GENERATION_JOBS_ROUTING_KEYS.CREATED,
       async (data) => {
-        if (!data) return;
+        if (!data) {
+          return;
+        }
 
         const event: GenerationJobCreatedEvent = JSON.parse(
           data.content.toString(),
         );
+
         this.deliveriesSubject.next(event);
 
         try {
           const manager = this.generationJobRepository.manager;
+
           try {
             await manager.query('SELECT pg_notify($1, $2)', [
               GENERATION_JOB_DELIVERIES_CHANNEL,
@@ -80,14 +84,17 @@ export class GenerationJobsConsumer implements OnApplicationBootstrap {
             messageId: event.eventId,
             consumer: this.constructor.name,
           };
+
           if (!(await this.inboxService.exists(inboxEntry, manager))) {
             await this.workflow.process(event.id, inboxEntry);
           }
+
           this.channel.ack(data);
           this.acknowledgementsSubject.next(event);
         } catch (error) {
           if (error instanceof DocumentNotReadyError) {
             const retries = event.documentRetryCount ?? 0;
+
             if (retries < GENERATION_JOBS_MAX_DOCUMENT_RETRIES) {
               try {
                 await this.rabbitMQService.publish({
@@ -103,8 +110,10 @@ export class GenerationJobsConsumer implements OnApplicationBootstrap {
                 );
                 this.channel.nack(data, false, true);
               }
+
               return;
             }
+
             try {
               await this.workflow.failWaitingJob(event.id);
             } catch (updateError) {
@@ -113,9 +122,11 @@ export class GenerationJobsConsumer implements OnApplicationBootstrap {
                 updateError,
               );
               this.channel.nack(data, false, true);
+
               return;
             }
           }
+
           this.logger.error(
             `Failed to process generation job event ${event.id}`,
             error,

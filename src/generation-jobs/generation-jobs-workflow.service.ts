@@ -17,6 +17,7 @@ import { AnswerOption } from '../entities/answer-option.js';
 import { Document } from '../entities/document.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { DocumentNotReadyError } from './document-not-ready.error.js';
+import { GenerationJobsEventService } from './generation-jobs-event.service.js';
 
 @Injectable()
 export class GenerationJobsWorkflowService implements OnModuleDestroy {
@@ -29,36 +30,52 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
     private readonly generatorWorker: TestsGeneratorWorkerService,
     private readonly redisCacheService: RedisCacheService,
     private readonly inboxService: InboxService,
+    private readonly events: GenerationJobsEventService,
   ) {}
 
   async process(
     jobId: string,
     inboxEntry: { messageId: string; consumer: string },
   ): Promise<void> {
-    if (this.stopping) throw new Error('Generation workflow is stopping');
+    if (this.stopping) {
+      throw new Error('Generation workflow is stopping');
+    }
 
     const runner =
       this.generationJobRepo.manager.connection.createQueryRunner();
+
     await runner.connect();
     let locked = false;
+
     try {
       const rows = await runner.query(
         'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked',
         [jobId],
       );
+
       locked = rows[0].locked;
-      if (!locked) return;
+
+      if (!locked) {
+        return;
+      }
 
       const job = await this.generationJobRepo.findOne({
         where: { id: jobId },
         relations: { user: true, documents: true },
       });
-      if (!job) throw new Error(`Generation job ${jobId} was not found`);
+
+      if (!job) {
+        throw new Error(`Generation job ${jobId} was not found`);
+      }
+
       if (
         job.status === GenerationJobStatus.Queued ||
         job.status === GenerationJobStatus.Failed
       ) {
-        if (!(await this.claimJob(jobId, job.status))) return;
+        if (!(await this.claimJob(jobId, job.status))) {
+          return;
+        }
+        this.publishStatus(jobId, GenerationJobStatus.Generated);
       } else if (job.status !== GenerationJobStatus.Generated) {
         return;
       }
@@ -80,37 +97,50 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
               generationCheckpoint,
               processed: generationCheckpoint.questions.length,
             });
+            this.publishStatus(jobId, GenerationJobStatus.Generated);
           },
         );
-        if (!questions.length)
+
+        if (!questions.length) {
           throw new Error(`No valid questions generated for job ${jobId}`);
+        }
+
         await this.saveResult(job, questions, inboxEntry);
+        this.publishStatus(jobId, GenerationJobStatus.Done);
       } catch (error) {
         if (error instanceof DocumentNotReadyError) {
           await this.generationJobRepo.update(jobId, {
             status: GenerationJobStatus.Queued,
           });
+          this.publishStatus(jobId, GenerationJobStatus.Queued);
+
           throw error;
         }
+
         await this.generationJobRepo.update(jobId, {
           status: GenerationJobStatus.Failed,
         });
+        this.publishStatus(jobId, GenerationJobStatus.Failed);
         this.logger.error(`Generation workflow failed for job ${jobId}`, error);
+
         throw error;
       }
+
       await this.invalidateCache(job.user.id, jobId);
     } finally {
-      if (locked)
+      if (locked) {
         await runner.query(
           'SELECT pg_advisory_unlock(hashtextextended($1, 0))',
           [jobId],
         );
+      }
+
       await runner.release();
     }
   }
 
   async failWaitingJob(jobId: string): Promise<void> {
-    await this.generationJobRepo
+    const result = await this.generationJobRepo
       .createQueryBuilder()
       .update(GenerationJob)
       .set({ status: GenerationJobStatus.Failed })
@@ -119,6 +149,14 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
         status: GenerationJobStatus.Queued,
       })
       .execute();
+
+    if (result.affected) {
+      this.publishStatus(jobId, GenerationJobStatus.Failed);
+    }
+  }
+
+  private publishStatus(id: string, status: GenerationJobStatus) {
+    this.events.publish({ id, status, type: 'test.status' });
   }
 
   private async claimJob(
@@ -135,6 +173,7 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
       })
       .returning('id')
       .execute();
+
     return result.raw.length > 0;
   }
 
@@ -159,6 +198,7 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
           .of(document.id)
           .add(test.id);
       }
+
       for (const question of questions) {
         await this.saveQuestion(manager, test, question);
       }
@@ -178,9 +218,11 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
         })
         .returning('id')
         .execute();
+
       if (!result.raw.length) {
         throw new Error(`Could not mark job ${job.id} as done`);
       }
+
       await this.inboxService.save(inboxEntry, manager);
     });
   }
@@ -195,10 +237,15 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
       manager.create(Question, {
         test,
         value: generated.text,
-        question_type: generated.type,
+        questionType: generated.type,
+        expectedAnswer: generated.explanation ?? null,
+        sourceExcerpt: generated.sourceExcerpt ?? null,
       }),
     );
-    if (!generated.options.length) return;
+
+    if (!generated.options.length) {
+      return;
+    }
 
     await manager.save(
       AnswerOption,

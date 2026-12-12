@@ -24,6 +24,7 @@ export class JwtAuth extends JwtBearerProvider<User> {
       config.get('JWT_PRIVATE_KEY'),
       config.get('JWT_PUBLIC_KEY'),
     );
+
     super({
       key: createPublicKey(key),
       algorithms: ['ES256'],
@@ -44,7 +45,9 @@ export class JwtAuth extends JwtBearerProvider<User> {
       return null;
     }
 
-    if (await this.authStore.isAccessTokenRevoked(jti)) return null;
+    if (await this.authStore.isAccessTokenRevoked(jti)) {
+      return null;
+    }
     const isSidAuthorized = await this.authStore.isSidAuthorized(sid, sub);
 
     if (!isSidAuthorized) {

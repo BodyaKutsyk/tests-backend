@@ -54,6 +54,7 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
     if (!this.connection) {
       throw new Error('Connection is not available');
     }
+
     return this.connection.createChannel();
   }
 
@@ -61,6 +62,7 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
     if (!this.channel) {
       throw new Error('Channel is not available');
     }
+
     const content = Buffer.from(JSON.stringify(payload));
     const channel = this.channel;
 

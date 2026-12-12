@@ -53,6 +53,7 @@ export class DocumentsController {
     @Req() request: AuthenticatedRequest,
   ): Promise<UploadFilesResponseDto> {
     const { id } = request.user;
+
     return this.documentsService.upload(files, id);
   }
 

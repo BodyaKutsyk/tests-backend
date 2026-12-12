@@ -56,6 +56,7 @@ export class DocumentsService {
   ): Promise<UploadFilesResponseDto> {
     const directory = join('uploads', userId);
     const totalFilesSize = files.reduce((prev, curr) => prev + curr.size, 0);
+
     await this.quotaService.reserveStorage(
       userId,
       QuotaType.Storage,
@@ -92,6 +93,7 @@ export class DocumentsService {
         });
       } catch (e) {
         await rm(path, { force: true });
+
         throw e;
       }
     });
@@ -100,12 +102,14 @@ export class DocumentsService {
     const failedUploads = results.filter(
       (result) => result.status === 'rejected',
     );
+
     if (failedUploads.length) {
       const releaseSize = results.reduce(
         (total, result, index) =>
           result.status === 'rejected' ? total + files[index].size : total,
         0,
       );
+
       if (releaseSize > 0) {
         await this.quotaService.releaseStorage(
           userId,
@@ -114,6 +118,7 @@ export class DocumentsService {
         );
       }
     }
+
     const uploadedFiles: FileUploadResponse[] = results.map((result, i) => {
       if (result.status === 'rejected') {
         return {
@@ -290,6 +295,7 @@ export class DocumentsService {
       return this.singleUploadIntent(documentDto, userId);
     } catch (error) {
       console.log(error);
+
       return {
         clientId: documentDto.clientId,
         errors: ['Failed to create presigned url for this document'],
@@ -406,6 +412,7 @@ export class DocumentsService {
           },
           { status: DocumentStatus.Completed },
         );
+
         if (result.affected) {
           await this.documentsPublisher.uploaded(document, manager);
         }
@@ -425,6 +432,7 @@ export class DocumentsService {
           extensions: { documentId: document.id },
         });
       }
+
       const errors: string[] = [];
 
       if (e instanceof Error) {

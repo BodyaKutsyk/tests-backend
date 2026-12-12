@@ -19,10 +19,16 @@ export class Question extends Base {
     enum: QuestionType,
     default: QuestionType.MultipleChoice,
   })
-  question_type: QuestionType;
+  questionType: QuestionType;
 
   @Column({ type: 'text' })
   value: string;
+
+  @Column({ type: 'text', nullable: true, select: false })
+  expectedAnswer: string | null;
+
+  @Column({ type: 'text', nullable: true, select: false })
+  sourceExcerpt: string | null;
 
   @ManyToOne(() => Test, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'test_id' })

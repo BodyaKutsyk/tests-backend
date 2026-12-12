@@ -16,6 +16,7 @@ async function raceTransaction() {
     ...dataSourceOptions,
     logger,
   });
+
   await dataSource.initialize();
   try {
     const userRepo = dataSource.getRepository(User);

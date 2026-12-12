@@ -13,6 +13,7 @@ const options = {
 
 const request = http.request(options, (res) => {
   console.log(res);
+
   if (res.statusCode === 200) {
     process.exit(0);
   } else {
