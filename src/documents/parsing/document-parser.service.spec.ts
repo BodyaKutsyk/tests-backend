@@ -75,6 +75,7 @@ describe('document parsing recovery', () => {
       id: 'document',
       version: 1,
       markdown: 'content',
+      materialIndex: expect.objectContaining({ sections: [], length: 7 }),
     });
     expect(update).toHaveBeenCalledWith(Document, 'document', {
       parsingTaskId: null,

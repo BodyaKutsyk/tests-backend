@@ -35,6 +35,7 @@ import {
 } from '@nestjs/authentication';
 import { RolesGuard } from './guards/roles.guard.js';
 import { getSigningKey } from './auth/jwt/signing-key.js';
+import { TestMaterialsModule } from './test-materials/test-materials.module.js';
 import { EvaluationJobsModule } from './evaluation-jobs/evaluation-jobs.module.js';
 
 @Module({
@@ -114,6 +115,7 @@ import { EvaluationJobsModule } from './evaluation-jobs/evaluation-jobs.module.j
     UsersModule,
     GenerationJobModule,
     TestsModule,
+    TestMaterialsModule,
     DocumentsModule,
     QuotasModule,
     RedisQueueModule,

@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { parsePdf } from './pdf-parser.js';
+import { parsePdf, parsePdfWithAnchors } from './pdf-parser.js';
+import { buildMaterialIndex } from '../../test-materials/material-index.js';
 
 describe('PDF parsing', () => {
   it('extracts text and skips image-only pages', async () => {
@@ -48,6 +49,35 @@ describe('PDF parsing', () => {
       await writeFile(path, await pdf.save());
 
       await expect(parsePdf(path)).rejects.toThrow('OCR is disabled');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('provides page ranges for a PDF without bookmarks or reliable headings', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'pdf-parser-'));
+
+    try {
+      const pdf = await PDFDocument.create();
+
+      pdf.addPage().drawText('First page content');
+      pdf.addPage().drawText('Second page content');
+      const path = join(directory, 'no-outline.pdf');
+
+      await writeFile(path, await pdf.save());
+      const parsed = await parsePdfWithAnchors(path);
+      const index = buildMaterialIndex(
+        'document',
+        parsed.markdown,
+        parsed.anchors,
+      );
+
+      expect(
+        index.sections.map(({ kind, pageStart }) => [kind, pageStart]),
+      ).toEqual([
+        ['page', 1],
+        ['page', 2],
+      ]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

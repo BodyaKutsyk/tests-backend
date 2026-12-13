@@ -6,6 +6,10 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
+  MinLength,
+  ArrayUnique,
+  IsArray,
   IsUUID,
   ValidateBy,
   ValidateNested,
@@ -16,9 +20,35 @@ import {
   BRAKE_OUTBOX_RELAY_NUM,
   BRAKE_TRANSACTION_NUM,
 } from '../../utils/demos.js';
-import { plainToInstance, Transform } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
+
+export class SectionSelectionDto {
+  @IsUUID('4')
+  documentId: string;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsString({ each: true })
+  sectionIds: string[];
+}
 
 export class CreateTestDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(500)
+  focus?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => SectionSelectionDto)
+  sections?: SectionSelectionDto[];
+
   @IsOptional()
   @IsUUID('4')
   userId?: string;

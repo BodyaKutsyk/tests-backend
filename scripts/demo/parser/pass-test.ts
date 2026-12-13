@@ -51,29 +51,37 @@ function mockAnswers(): Record<string, { answer: string }> {
 }
 
 async function main() {
-  if (!values.generationJobId) throw new Error('generationJobId is required');
+  if (!values.generationJobId) {
+    throw new Error('generationJobId is required');
+  }
 
   const helper = new Helper24();
   const signIn = await helper.signIn();
-  if (!signIn.ok || !('data' in signIn)) throw new Error('Sign-in failed');
+
+  if (!signIn.ok || !('data' in signIn)) {
+    throw new Error('Sign-in failed');
+  }
 
   const { accessToken } = signIn.data;
   const { testId } = await helper.getTestStatus(
     values.generationJobId,
     accessToken,
   );
-  if (!testId) throw new Error('Test is not ready');
+
+  if (!testId) {
+    throw new Error('Test is not ready');
+  }
 
   const test = await helper.getTest(testId, accessToken);
 
-  console.log(test);
+  console.dir(test, { depth: null });
 
   const answers = mockAnswers();
-  console.log(answers);
+  // console.log(answers);
 
-  console.dir(await helper.passTest(testId, answers, accessToken), {
-    depth: null,
-  });
+  // console.dir(await helper.passTest(testId, answers, accessToken), {
+  //   depth: null,
+  // });
 }
 
 await main();

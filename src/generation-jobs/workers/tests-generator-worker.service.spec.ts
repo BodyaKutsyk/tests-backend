@@ -101,6 +101,57 @@ describe('TestsGeneratorWorkerService', () => {
     expect(generateObject).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the snapshotted section range and sends its excerpt to the model', async () => {
+    const dbQuery = jest
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValue([
+        { excerpt: 'Мережева модель OSI складається із семи рівнів.' },
+      ]);
+    const generateObject = jest.fn<() => Promise<any>>().mockResolvedValue({
+      object: {
+        questions: [
+          { text: 'Скільки рівнів має OSI?', explanation: 'Сім.', options: [] },
+        ],
+      },
+    });
+    const service = new TestsGeneratorWorkerService(
+      { manager: { query: dbQuery } } as any,
+      { generateObject } as any,
+      { isLocal: () => true } as any,
+    );
+    const result = await service.generate(
+      {
+        jobId: 'job',
+        questionCount: 1,
+        questionType: QuestionType.OpenEnded,
+        materialOptions: {
+          focus: 'складні питання',
+          sections: [{ documentId: 'doc', sectionIds: ['section'] }],
+          resolvedDocuments: [
+            {
+              documentId: 'doc',
+              version: 'version',
+              ranges: [{ start: 8, end: 55 }],
+            },
+          ],
+        },
+      },
+      { questions: [], attempts: 0, emptyBatches: 0 },
+      async () => {},
+    );
+
+    expect(dbQuery).toHaveBeenCalledWith(
+      expect.stringContaining('substring(markdown'),
+      ['doc', 9, 47, 'version'],
+    );
+    expect(generateObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: expect.stringContaining('Мережева модель OSI'),
+      }),
+    );
+    expect(result[0].sourceExcerpt).toContain('семи рівнів');
+  });
+
   it('skips questions about document metadata and keeps subject questions', async () => {
     const { service, query } = setup(
       [

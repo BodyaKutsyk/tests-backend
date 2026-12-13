@@ -29,6 +29,14 @@ import {
 import { AttemptsService } from '../attempts/attempts.service.js';
 import { QuestionType } from '../types/temporary.js';
 import { EvaluateTestResponse } from '../attempts/types/response.js';
+import { Document, DocumentStatus } from '../entities/document.js';
+import { DocumentContents } from '../entities/document-contents.js';
+import {
+  mergeRanges,
+  type MaterialIndex,
+} from '../test-materials/material-index.js';
+import { focusTerms, matchesFocusTerm } from '../test-materials/materials.js';
+import { ConflictProblem } from '../exceptions/problem-errors.js';
 
 @Injectable()
 export class TestsService {
@@ -43,7 +51,7 @@ export class TestsService {
   ) {}
 
   async create(
-    { files, questionType, questionCount }: CreateTestDto,
+    { files, questionType, questionCount, focus, sections }: CreateTestDto,
     userId: string,
     skipPublish = false,
   ): Promise<CreateTestResponseDto> {
@@ -54,9 +62,92 @@ export class TestsService {
       questionCount,
       questionType,
       documents,
+      materialOptions: { focus: focus?.trim(), sections },
     });
     const generationJob = await this.generationJobsRepo.manager.transaction(
       async (manager) => {
+        const readyDocuments = await manager
+          .createQueryBuilder(Document, 'document')
+          .innerJoin(DocumentContents, 'content', 'content.id = document.id')
+          .where('document.id IN (:...ids)', {
+            ids: documents.map(({ id }) => id),
+          })
+          .andWhere('document.user_id = :userId', { userId })
+          .andWhere('document.status = :status', {
+            status: DocumentStatus.Completed,
+          })
+          .andWhere('document.parsing_error IS NULL')
+          .andWhere('content.material_index IS NOT NULL')
+          .select('document.id', 'id')
+          .addSelect('content.material_index', 'materialIndex')
+          .getRawMany<{ id: string; materialIndex: MaterialIndex }>();
+
+        if (readyDocuments.length !== documents.length) {
+          throw new ConflictProblem({
+            detail:
+              'All documents must belong to the user and be parsed before creating a test',
+          });
+        }
+
+        if (
+          sections &&
+          (new Set(sections.map((item) => item.documentId)).size !==
+            sections.length ||
+            sections.some(
+              (item) =>
+                !documents.some((document) => document.id === item.documentId),
+            ))
+        ) {
+          throw new UnprocessableProblem({
+            detail:
+              'Selected sections must refer to distinct selected documents',
+          });
+        }
+
+        const resolvedDocuments = readyDocuments.map((document) => {
+          const selected = sections?.find(
+            (item) => item.documentId === document.id,
+          );
+          const index = document.materialIndex;
+          const terms = focus ? focusTerms(focus) : [];
+          const matchingTitles = terms.length
+            ? index.sections.filter((section) =>
+                terms.some((term) => matchesFocusTerm(section.title, term)),
+              )
+            : [];
+          const chosen = selected
+            ? selected.sectionIds.map((id) =>
+                index.sections.find((section) => section.id === id),
+              )
+            : matchingTitles.length
+              ? matchingTitles
+              : index.sections.filter((section) => section.level === 1);
+
+          if (chosen.some((section) => !section)) {
+            throw new UnprocessableProblem({
+              detail: 'Selected section is invalid or the document has changed',
+            });
+          }
+
+          const ranges = mergeRanges(
+            chosen
+              .filter((section) => section != null)
+              .map(({ start, end }) => ({ start, end })),
+          );
+
+          return {
+            documentId: document.id,
+            version: index.version,
+            ranges: ranges.length ? ranges : [{ start: 0, end: index.length }],
+          };
+        });
+
+        generationJobPayload.materialOptions = {
+          focus: focus?.trim(),
+          sections,
+          resolvedDocuments,
+        };
+
         const savedJob = await manager.save(
           GenerationJob,
           generationJobPayload,

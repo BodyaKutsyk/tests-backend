@@ -75,7 +75,9 @@ type TestAnswer = { answerId: string } | { answer: string };
 async function readResponseBody(response: Response): Promise<unknown> {
   const body = await response.text();
 
-  if (!body) return undefined;
+  if (!body) {
+    return undefined;
+  }
 
   try {
     return JSON.parse(body) as unknown;
@@ -95,9 +97,10 @@ export class Helper24 extends Helper {
 
   async signIn() {
     const data = {
-      email: 'test@gmail.com',
+      email: 'test1@gmail.com',
       password: 'Test1234!',
     };
+
     return this.post<AuthResponse>('/auth/sign-in', data);
   }
 
@@ -107,7 +110,11 @@ export class Helper24 extends Helper {
       password: 'Test1234!',
     };
     const created = await this.post<AuthResponse>('/auth/sign-up', data);
-    if (!created.ok) throw new Error(`Sign-up failed (${created.status})`);
+
+    if (!created.ok) {
+      throw new Error(`Sign-up failed (${created.status})`);
+    }
+
     return this.post<AuthResponse>('/auth/sign-in', data);
   }
 
@@ -131,8 +138,11 @@ export class Helper24 extends Helper {
       `/generation-jobs/${generationJobId}`,
       { Authorization: `Bearer ${accessToken}` },
     );
-    if (result.status !== 200)
+
+    if (result.status !== 200) {
       throw new Error(`Get job failed: ${JSON.stringify(result.data)}`);
+    }
+
     return result.data as { testId: string | null; status: string };
   }
 
@@ -140,8 +150,11 @@ export class Helper24 extends Helper {
     const result = await this.get<GetTestResponse>(`/tests/${testId}`, {
       Authorization: `Bearer ${accessToken}`,
     });
-    if (result.status !== 200)
+
+    if (result.status !== 200) {
       throw new Error(`Get test failed: ${JSON.stringify(result.data)}`);
+    }
+
     return result.data as GetTestResponse;
   }
 
@@ -149,8 +162,11 @@ export class Helper24 extends Helper {
     const result = await this.get(`/tests/${testId}/attempts/${attemptId}`, {
       Authorization: `Bearer ${accessToken}`,
     });
-    if (result.status !== 200)
+
+    if (result.status !== 200) {
       throw new Error(`Get test failed: ${JSON.stringify(result.data)}`);
+    }
+
     return result.data;
   }
 
@@ -207,6 +223,7 @@ export class Helper24 extends Helper {
     }
 
     const requestHeaders = new Headers(headers);
+
     requestHeaders.delete('content-type');
 
     const response = await fetch(
@@ -297,14 +314,23 @@ export class Helper24 extends Helper {
         const start = (partNumber - 1) * intent.partSize;
         const end = Math.min(start + intent.partSize, file.size);
 
-        await this.putToS3(uploadUrl, file.slice(start, end));
+        try {
+          await this.putToS3(uploadUrl, file.slice(start, end));
+        } catch (error) {
+          throw new Error(`Multipart upload part ${partNumber} failed`, {
+            cause: error,
+          });
+        }
       }),
     );
 
     const failed = results.filter((result) => result.status === 'rejected');
 
     if (failed.length) {
-      throw new Error(`${failed.length} multipart uploads failed`);
+      throw new AggregateError(
+        failed.map((result) => result.reason),
+        `${failed.length} multipart uploads failed`,
+      );
     }
   }
 

@@ -12,7 +12,11 @@ import { StorageService } from '../../storage/storage.service.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
-import { parsePdf } from './pdf-parser.js';
+import { parsePdfWithAnchors } from './pdf-parser.js';
+import {
+  buildMaterialIndex,
+  type HeadingAnchor,
+} from '../../test-materials/material-index.js';
 
 const PARSER_VERSION = 1;
 
@@ -24,6 +28,53 @@ export class DocumentParserService {
     private readonly doclingService: DoclingService,
     private readonly storageService: StorageService,
   ) {}
+
+  async indexExisting(
+    id: string,
+    userId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    const document = await manager.getRepository(Document).findOne({
+      where: { id, user: { id: userId } },
+      relations: { user: true },
+      lock: { mode: 'pessimistic_write', tables: ['documents'] },
+    });
+
+    if (!document) {
+      throw new Error('Document not found');
+    }
+    const contents = await manager
+      .getRepository(DocumentContents)
+      .findOneBy({ id });
+
+    if (!contents) {
+      throw new Error('Document has not been parsed');
+    }
+
+    if (contents.materialIndex) {
+      return;
+    }
+    let anchors: HeadingAnchor[] = [];
+
+    if (
+      extname(document.name).toLowerCase() === '.pdf' &&
+      !document.parsingOcr
+    ) {
+      const parsed = await this.withFile(document, parsePdfWithAnchors);
+
+      if (parsed.markdown !== contents.markdown) {
+        throw new Error(
+          'Stored PDF text differs from the current parser output; automatic indexing is unsafe',
+        );
+      }
+
+      anchors = parsed.anchors;
+    }
+
+    await manager.getRepository(DocumentContents).update(id, {
+      materialIndex: buildMaterialIndex(id, contents.markdown, anchors),
+    });
+  }
 
   async parseAndSave(id: string, manager: EntityManager): Promise<boolean> {
     const document = await manager.getRepository(Document).findOne({
@@ -55,9 +106,9 @@ export class DocumentParserService {
       !document.parsingTaskId &&
       !document.parsingOcr
     ) {
-      const markdown = await this.withFile(document, parsePdf);
+      const parsed = await this.withFile(document, parsePdfWithAnchors);
 
-      await this.saveContent(id, markdown, manager);
+      await this.saveContent(id, parsed.markdown, manager, parsed.anchors);
       await manager.update(Document, id, { parsingError: null });
 
       return true;
@@ -119,10 +170,14 @@ export class DocumentParserService {
     id: string,
     markdown: string,
     manager: EntityManager,
+    anchors: HeadingAnchor[] = [],
   ): Promise<void> {
-    await manager
-      .getRepository(DocumentContents)
-      .insert({ id, version: PARSER_VERSION, markdown });
+    await manager.getRepository(DocumentContents).insert({
+      id,
+      version: PARSER_VERSION,
+      markdown,
+      materialIndex: buildMaterialIndex(id, markdown, anchors),
+    });
   }
 
   private async withFile<T>(

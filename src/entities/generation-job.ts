@@ -13,6 +13,7 @@ import { User } from './user.js';
 import { Test } from './test.js';
 import { Document } from './document.js';
 import { QuestionType } from '../types/temporary.js';
+import type { MaterialOptions } from '../test-materials/materials.js';
 import type { GeneratedQuestion } from '../generation-jobs/workers/tests-generator-worker.service.js';
 
 export enum GenerationJobStatus {
@@ -36,6 +37,9 @@ export class GenerationJob extends Base {
 
   @Column({ type: 'int' })
   questionCount: number;
+
+  @Column({ type: 'jsonb', nullable: true })
+  materialOptions: MaterialOptions | null;
 
   @Column({ type: 'int', default: 0 })
   processed: number;

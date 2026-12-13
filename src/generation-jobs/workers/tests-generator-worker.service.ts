@@ -8,6 +8,11 @@ import { createGeneratedTestSchema } from '../types/schemas.js';
 import { DocumentContents } from '../../entities/document-contents.js';
 import { QuestionType } from '../../types/temporary.js';
 import { generatePrompt } from './generate-prompt.js';
+import {
+  selectSections,
+  selectFocusedChunks,
+  type MaterialOptions,
+} from '../../test-materials/materials.js';
 import { DocumentNotReadyError } from '../document-not-ready.error.js';
 import { GENERATION_CONFIG as config } from './generation-utils/config.js';
 import { LlmService } from '../../llm/llm.service.js';
@@ -32,6 +37,7 @@ interface GenerateProps {
   jobId: string;
   questionCount: number;
   questionType: QuestionType;
+  materialOptions?: MaterialOptions | null;
 }
 
 @Injectable()
@@ -45,7 +51,7 @@ export class TestsGeneratorWorkerService {
   ) {}
 
   async generate(
-    { jobId, questionCount, questionType }: GenerateProps,
+    { jobId, questionCount, questionType, materialOptions }: GenerateProps,
     checkpoint: {
       questions: GeneratedQuestion[];
       attempts: number;
@@ -58,7 +64,7 @@ export class TestsGeneratorWorkerService {
     }) => Promise<void>,
   ): Promise<GeneratedQuestion[]> {
     try {
-      const content = await this.getDocumentContent(jobId);
+      const content = await this.getDocumentContent(jobId, materialOptions);
 
       if (!content.length) {
         throw new Error(`No document content for generation job ${jobId}`);
@@ -68,10 +74,16 @@ export class TestsGeneratorWorkerService {
 
       const questions = await this.sendGenerateReq(
         content,
+        materialOptions?.focus
+          ? selectFocusedChunks(content, materialOptions.focus, {
+              allowUnmatched: Boolean(materialOptions.sections?.length),
+            })
+          : splitContent(content),
         questionCount,
         questionType,
         checkpoint,
         saveProgress,
+        materialOptions?.focus,
       );
 
       this.logger.debug(`AI response received for job ${jobId}`);
@@ -88,6 +100,7 @@ export class TestsGeneratorWorkerService {
 
   private async sendGenerateReq(
     content: string,
+    chunks: string[],
     questionCount: number,
     questionType: QuestionType,
     checkpoint: {
@@ -100,9 +113,8 @@ export class TestsGeneratorWorkerService {
       attempts: number;
       emptyBatches: number;
     }) => Promise<void>,
+    focus?: string,
   ) {
-    const chunks = splitContent(content);
-
     if (!chunks.length) {
       throw new Error('Document content is empty');
     }
@@ -162,6 +174,7 @@ export class TestsGeneratorWorkerService {
           .map((question) =>
             question.text.slice(0, config.recentQuestionLength),
           ),
+        focus,
       );
 
       this.logger.debug(
@@ -321,17 +334,53 @@ export class TestsGeneratorWorkerService {
     }
   }
 
-  private async getDocumentContent(jobId: string) {
+  private async getDocumentContent(
+    jobId: string,
+    options?: MaterialOptions | null,
+  ) {
+    if (options?.resolvedDocuments) {
+      const fragments: string[] = [];
+
+      for (const document of options.resolvedDocuments) {
+        for (const range of document.ranges) {
+          const rows: Array<{ excerpt: string }> =
+            await this.generationJobRepo.manager.query(
+              `SELECT substring(markdown from $2 for $3) AS excerpt
+             FROM document_contents WHERE id = $1 AND material_index->>'version' = $4`,
+              [
+                document.documentId,
+                range.start + 1,
+                range.end - range.start,
+                document.version,
+              ],
+            );
+
+          if (!rows.length) {
+            throw new Error('Document material version has changed');
+          }
+
+          fragments.push(rows[0].excerpt);
+        }
+      }
+
+      return fragments.join('\n\n');
+    }
+
     this.logger.debug(`Loading document content for job ${jobId}`);
     const rows = await this.generationJobRepo
       .createQueryBuilder('job')
       .innerJoin('job.documents', 'document')
       .leftJoin(DocumentContents, 'content', 'content.id = document.id')
       .select('content.markdown', 'markdown')
+      .addSelect('document.id', 'id')
       .addSelect('document.parsingError', 'parsingError')
       .where('job.id = :jobId', { jobId })
       .orderBy('document.createdAt', 'ASC')
-      .getRawMany<{ markdown: string | null; parsingError: string | null }>();
+      .getRawMany<{
+        id: string;
+        markdown: string | null;
+        parsingError: string | null;
+      }>();
 
     if (!rows.length) {
       throw new Error(`No documents found for generation job ${jobId}`);
@@ -347,6 +396,18 @@ export class TestsGeneratorWorkerService {
       throw new DocumentNotReadyError(jobId);
     }
 
-    return rows.map((row) => row.markdown).join('\n\n');
+    const content = rows
+      .map((row) => {
+        const selected = options?.sections?.find(
+          (section) => section.documentId === row.id,
+        );
+
+        return selected
+          ? selectSections(row.markdown!, selected.sectionIds)
+          : row.markdown;
+      })
+      .join('\n\n');
+
+    return content;
   }
 }

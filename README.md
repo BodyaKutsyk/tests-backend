@@ -871,3 +871,53 @@ PDF text is extracted locally with PDF.js. OCR is disabled, so text in images
 and scanned pages is skipped. A PDF with no extractable text fails with an
 error. Complex tables and reading order should be checked against the original
 document. Other supported formats continue through Docling without an OCR retry.
+
+### Selecting material for a test
+
+After a file has finished parsing, call `GET /test-materials/{documentId}/sections` to list its Markdown headings. The response contains `documentId` and `sections`, where each section has an `id`, `title`, and heading `level`. IDs refer to the current parsed content and become invalid when it changes. A document without Markdown headings returns an empty list.
+
+`POST /tests` accepts the existing `files`, `questionType`, and `questionCount` fields and two optional fields:
+
+```json
+{
+  "files": ["f3a3e610-24b4-48b2-95ce-725446e8c177"],
+  "questionType": "multiple-choice",
+  "questionCount": 10,
+  "focus": "OSPF",
+  "sections": [
+    {
+      "documentId": "f3a3e610-24b4-48b2-95ce-725446e8c177",
+      "sectionIds": ["section-id-from-response"]
+    }
+  ]
+}
+```
+
+Selected parent sections include their subsections. Documents without an entry in `sections` remain fully included. The focus is used to choose matching text excerpts and is also supplied to the generator. This first version uses literal word matching, so synonyms and different word forms may not match. If no text matches, or section IDs are invalid, the request returns 422. Files must belong to the user and have completed parsing before test creation, otherwise the request returns 409. No AI call is needed to list sections or select excerpts.
+
+### Test materials
+
+Parsing saves a versioned section index with the document text. Poll
+`GET /test-materials/:documentId/sections` until its `status` is `ready`;
+`processing`, `failed`, and `needs_index` are distinct states. For an older
+parsed document with `needs_index`, call `POST /test-materials/:documentId/reindex`
+as its owner. PDF reindexing reads the stored file once and checks that the
+extracted text matches the stored version. It does not run automatically at
+API startup. Apply migrations with `pnpm migrate` before starting this version.
+
+Create a test using IDs from the current response:
+
+```json
+{
+  "files": ["DOCUMENT_UUID"],
+  "questionType": "multiple-choice",
+  "questionCount": 10,
+  "focus": "складні питання",
+  "sections": [{ "documentId": "DOCUMENT_UUID", "sectionIds": ["SECTION_ID"] }]
+}
+```
+
+`POST /tests` requires the `X-Idempotency-Key` header. Omitting `sections`
+selects an overview. The demo at `scripts/demo/parser/test.ts` waits for
+readiness and selects the OSI subsection in `large.pdf`; it creates an unpublished
+job by default. Set `RUN_AI=true` to publish it for generation.

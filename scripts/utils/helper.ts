@@ -17,6 +17,8 @@ export interface CreateTest {
   questionCount: number;
   questionType: QuestionType;
   files: string[];
+  focus?: string;
+  sections?: Array<{ documentId: string; sectionIds: string[] }>;
 }
 
 interface PublishProps<T> {
@@ -39,7 +41,9 @@ export type HttpResult<T> =
 async function readResponseBody(response: Response): Promise<unknown> {
   const body = await response.text();
 
-  if (!body) return undefined;
+  if (!body) {
+    return undefined;
+  }
 
   try {
     return JSON.parse(body) as unknown;
@@ -65,6 +69,7 @@ export class Helper {
     const password = process.env.RABBITMQ_PASSWORD;
     const host = process.env.RABBITMQ_HOST;
     const connectionUrl = `amqp://${user}:${password}@${host}:${port}`;
+
     this.connection = await connect(connectionUrl);
 
     this.connection.on('error', (error) => {
@@ -87,7 +92,9 @@ export class Helper {
       try {
         const response = await fetch(`http://127.0.0.1:${port}/health`);
 
-        if (response.ok) return;
+        if (response.ok) {
+          return;
+        }
       } catch {}
 
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -109,6 +116,7 @@ export class Helper {
 
     if (!response.ok) {
       let error = '';
+
       try {
         // @ts-ignore
         error = await response.json();
@@ -183,6 +191,7 @@ export class Helper {
     if (!this.channel) {
       throw new Error('Channel is not available');
     }
+
     const content = Buffer.from(JSON.stringify(payload));
     const channel = this.channel;
 
@@ -207,6 +216,7 @@ export class Helper {
   async getUserWithDocuments() {
     const manager = this.dataSource.manager;
     const userRepo = manager.getRepository(User);
+
     return userRepo
       .createQueryBuilder('user')
       .innerJoinAndSelect('user.documents', 'document')
@@ -217,6 +227,7 @@ export class Helper {
   async getGenerationJobs(ids: string[]) {
     const manager = this.dataSource.manager;
     const generationJobRepo = manager.getRepository(GenerationJob);
+
     return generationJobRepo
       .createQueryBuilder('job')
       .where({ id: In(ids) })
@@ -226,6 +237,7 @@ export class Helper {
   async getJobs(id: string) {
     const manager = this.dataSource.manager;
     const generationJobRepo = manager.getRepository(GenerationJob);
+
     return generationJobRepo
       .createQueryBuilder('job')
       .where('job.id = :id', { id })
@@ -253,11 +265,13 @@ export class Helper {
     );
 
     const body: unknown = await response.json();
+
     if (!response.ok) {
       throw new Error(
         `Create test failed (${response.status}): ${JSON.stringify(body)}`,
       );
     }
+
     if (
       !body ||
       typeof body !== 'object' ||
@@ -283,6 +297,7 @@ export interface DemoRuntime {
 
 export async function startDemo(): Promise<DemoRuntime> {
   const inContainer = existsSync('/.dockerenv');
+
   process.env.POSTGRES_HOST ??= inContainer ? 'pg_bouncer' : '127.0.0.1';
   process.env.RABBITMQ_HOST ??= inContainer ? 'rabbitmq' : '127.0.0.1';
   const helper = new Helper();
@@ -292,11 +307,16 @@ export async function startDemo(): Promise<DemoRuntime> {
     await helper.connectRabbitMQ();
     await helper.channel?.checkQueue(GENERATION_JOBS_ROUTING_KEYS.CREATED);
     await helper.channel?.checkQueue(GENERATION_JOBS_DLQ_QUEUE);
+
     return { helper };
   } catch (error) {
     await helper.channel?.close();
     await helper.connection?.close();
-    if (helper.dataSource.isInitialized) await helper.dataSource.destroy();
+
+    if (helper.dataSource.isInitialized) {
+      await helper.dataSource.destroy();
+    }
+
     throw error;
   }
 }
@@ -304,14 +324,17 @@ export async function startDemo(): Promise<DemoRuntime> {
 export async function stopDemo(runtime: DemoRuntime): Promise<void> {
   await runtime.helper.channel?.close();
   await runtime.helper.connection?.close();
+
   if (runtime.helper.dataSource.isInitialized) {
     await runtime.helper.dataSource.destroy();
   }
 }
 
 export async function queueLength(runtime: DemoRuntime, queue: string) {
-  if (!runtime.helper.channel)
+  if (!runtime.helper.channel) {
     throw new Error('RabbitMQ channel is not available');
+  }
+
   return (await runtime.helper.channel.checkQueue(queue)).messageCount;
 }
 
@@ -329,6 +352,7 @@ export async function queueStats(
   const host = process.env.RABBITMQ_HOST;
   const user = process.env.RABBITMQ_USER;
   const password = process.env.RABBITMQ_PASSWORD;
+
   if (!host || !user || !password) {
     throw new Error('RabbitMQ management credentials are not available');
   }
@@ -339,11 +363,13 @@ export async function queueStats(
       Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`,
     },
   });
+
   if (!response.ok) {
     throw new Error(`RabbitMQ management API failed (${response.status})`);
   }
 
   const stats = (await response.json()) as RabbitQueueStats;
+
   return {
     messages: stats.messages,
     delivered: stats.message_stats?.deliver_get ?? 0,
@@ -355,8 +381,11 @@ export async function waitFor(
   condition: () => Promise<boolean>,
 ): Promise<void> {
   const deadline = Date.now() + 10 * 60 * 1000;
+
   while (!(await condition())) {
-    if (Date.now() >= deadline) throw new Error('Demo timed out');
+    if (Date.now() >= deadline) {
+      throw new Error('Demo timed out');
+    }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
@@ -366,7 +395,10 @@ export async function getDlqReason(
   eventId: string,
 ): Promise<string | undefined> {
   const channel = runtime.helper.channel;
-  if (!channel) throw new Error('RabbitMQ channel is not available');
+
+  if (!channel) {
+    throw new Error('RabbitMQ channel is not available');
+  }
   const held: GetMessage[] = [];
   let reason: string | undefined;
   const count = await queueLength(runtime, GENERATION_JOBS_DLQ_QUEUE);
@@ -376,25 +408,35 @@ export async function getDlqReason(
       const message = await channel.get(GENERATION_JOBS_DLQ_QUEUE, {
         noAck: false,
       });
-      if (!message) break;
+
+      if (!message) {
+        break;
+      }
       held.push(message);
       const payload = JSON.parse(message.content.toString()) as {
         eventId?: string;
       };
-      if (payload.eventId !== eventId) continue;
+
+      if (payload.eventId !== eventId) {
+        continue;
+      }
       const headers = message.properties.headers as
         Record<string, unknown> | undefined;
       const deaths = headers?.['x-death'];
+
       if (Array.isArray(deaths) && typeof deaths[0]?.reason === 'string') {
         reason = deaths[0].reason;
       }
+
       if (!reason && typeof headers?.['x-first-death-reason'] === 'string') {
         reason = headers['x-first-death-reason'];
       }
+
       break;
     }
   } finally {
     held.forEach((message) => channel.nack(message, false, true));
   }
+
   return reason;
 }

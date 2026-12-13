@@ -75,6 +75,7 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
         if (!(await this.claimJob(jobId, job.status))) {
           return;
         }
+
         this.publishStatus(jobId, GenerationJobStatus.Generated);
       } else if (job.status !== GenerationJobStatus.Generated) {
         return;
@@ -86,6 +87,7 @@ export class GenerationJobsWorkflowService implements OnModuleDestroy {
             jobId,
             questionCount: job.questionCount,
             questionType: job.questionType,
+            materialOptions: job.materialOptions,
           },
           job.generationCheckpoint ?? {
             questions: [],

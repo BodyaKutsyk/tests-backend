@@ -7,6 +7,7 @@ import {
   PrimaryColumn,
 } from 'typeorm';
 import { Document } from './document.js';
+import type { MaterialIndex } from '../test-materials/material-index.js';
 
 @Entity('document_contents')
 export class DocumentContents {
@@ -25,6 +26,9 @@ export class DocumentContents {
 
   @Column({ type: 'text' })
   markdown: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  materialIndex: MaterialIndex | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

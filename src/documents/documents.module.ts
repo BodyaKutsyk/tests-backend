@@ -32,5 +32,6 @@ import { StorageModule } from '../storage/storage.module.js';
     DocumentsConsumer,
     DocumentParserService,
   ],
+  exports: [DocumentParserService],
 })
 export class DocumentsModule {}
